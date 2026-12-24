@@ -36,7 +36,7 @@ const MAX_INSTRUCTIONS = 250;
 export function Checkout() {
   const [placed, setPlaced] = useState(false);
   // The cart is already empty, and the order's page is on its way.
-  if (placed) return <p role="status">Order placed. Taking you there now.</p>;
+  if (placed) return <p role="status">Order saved. Taking you to it now.</p>;
   return <CheckoutSteps onPlaced={() => setPlaced(true)} />;
 }
 
@@ -219,7 +219,11 @@ function Summary({
           disabled={pending || query.isFetching}
           onClick={() => placeOrder(addressId, quote.bill!.totalPaise)}
         >
-          {pending ? 'Placing your order' : `Place order for ${formatPaise(quote.bill.totalPaise)}`}
+          {pending
+            ? 'Saving your order'
+            : quote.bill.totalPaise > 0
+              ? `Continue to pay ${formatPaise(quote.bill.totalPaise)}`
+              : 'Place order'}
         </Button>
       )}
     </section>

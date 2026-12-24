@@ -3,15 +3,19 @@
 import { ApiError } from '@tastora/api-client';
 import { useOrder } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
-import type { Order } from '@tastora/types';
-import { ButtonLink, FoodMark, QueryView, StatusTag } from '@tastora/ui';
+import { ButtonLink, FoodMark, QueryView } from '@tastora/ui';
+import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { describeAddress } from './address-picker';
 import { Bill } from './bill';
 import { describeOptions } from './cart-page';
+import { OrderStatusTag, PaymentPanel, type PaymentPanelProps } from './payment-panel';
+import { PaymentHistory } from './payment-history';
 
 export function OrderView({ id }: { id: string }) {
-  const query = useOrder(id);
+  // A payment that Razorpay reported to this page, but that we could not check yet.
+  const [isConfirming, setConfirming] = useState(false);
+  const query = useOrder(id, isConfirming);
   if (query.error instanceof ApiError && [400, 404].includes(query.error.status ?? 0)) {
     return (
       <>
@@ -25,26 +29,29 @@ export function OrderView({ id }: { id: string }) {
   }
   return (
     <QueryView query={query} loadingLabel="Loading your order">
-      {(order) => <Details order={order} />}
+      {(order) => (
+        <Details
+          order={order}
+          isConfirming={isConfirming}
+          onConfirming={() => setConfirming(true)}
+        />
+      )}
     </QueryView>
   );
 }
 
-function Details({ order }: { order: Order }) {
+function Details({ order, isConfirming, onConfirming }: PaymentPanelProps) {
   const { restaurantName, branchName, address, instructions, lines } = order;
   return (
     <>
-      <StatusTag tone="waiting">Waiting for payment</StatusTag>
+      <OrderStatusTag order={order} />
       <h1 className="display-type mt-3 text-[clamp(1.875rem,4.5vw,2.75rem)]">
         Your order from {restaurantName}
       </h1>
       <p className="mt-1 text-muted-foreground">
         {branchName}, {formatDateTime(order.createdAt)}
       </p>
-      <p className="mt-5 max-w-2xl text-lg">
-        We’ve saved your order, but Tastora can’t take payments yet. Nothing has been charged, and
-        the kitchen hasn’t been told to cook.
-      </p>
+      <PaymentPanel order={order} isConfirming={isConfirming} onConfirming={onConfirming} />
       <div className="mt-9 grid items-start gap-9 lg:grid-cols-[1fr_22rem] lg:gap-14">
         <div className="space-y-9">
           <section aria-labelledby="dishes">
@@ -79,12 +86,15 @@ function Details({ order }: { order: Order }) {
             {instructions && <p className="mt-3 whitespace-pre-line">{instructions}</p>}
           </section>
         </div>
-        <section aria-labelledby="bill" className="rounded-md bg-muted p-6">
-          <h2 id="bill" className="mb-4 text-2xl font-bold">
-            Bill
-          </h2>
-          <Bill bill={order.bill} couponCode={order.couponCode} />
-        </section>
+        <div className="space-y-9">
+          <section aria-labelledby="bill" className="rounded-md bg-muted p-6">
+            <h2 id="bill" className="mb-4 text-2xl font-bold">
+              Bill
+            </h2>
+            <Bill bill={order.bill} couponCode={order.couponCode} />
+          </section>
+          <PaymentHistory attempts={order.payment.attempts} />
+        </div>
       </div>
     </>
   );

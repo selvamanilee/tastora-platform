@@ -14,6 +14,21 @@ import {
   quoteResponseSchema,
   adminCuisineListSchema,
   adminCuisineSchema,
+  type AdminPaymentListQuery,
+  adminPaymentPageSchema,
+  adminPaymentSchema,
+  type AdminRefundListQuery,
+  adminRefundPageSchema,
+  type CreatePaymentInput,
+  type PaymentSettingsInput,
+  paymentSettingsSchema,
+  paymentStartSchema,
+  type ReconcileInput,
+  type ReconciliationListQuery,
+  reconciliationPageSchema,
+  reconciliationSchema,
+  type RefundInput,
+  type VerifyPaymentInput,
   type AdminRestaurantListQuery,
   adminRestaurantPageSchema,
   adminRestaurantSchema,
@@ -333,6 +348,10 @@ export function createApiClient(baseUrl: string, app: AppName) {
     checkout: (input: CheckoutInput) => save('POST', '/checkout', orderSchema, input),
     getOrder: (id: string, signal?: AbortSignal) =>
       sendAsUser(`/orders/${id}`, { schema: orderSchema, signal }),
+    createPayment: (input: CreatePaymentInput) =>
+      save('POST', '/payments/create', paymentStartSchema, input),
+    verifyPayment: (input: VerifyPaymentInput) =>
+      save('POST', '/payments/verify', orderSchema, input),
 
     register: (input: RegisterInput) => signInWith('/auth/register', input),
     login: (input: LoginInput) => signInWith('/auth/login', input),
@@ -465,5 +484,26 @@ export function createApiClient(baseUrl: string, app: AppName) {
     getCharges: (signal?: AbortSignal) =>
       sendAsUser('/admin/charges', { schema: chargesSchema, signal }),
     updateCharges: (input: ChargesInput) => save('PUT', '/admin/charges', chargesSchema, input),
+    getPaymentSettings: (signal?: AbortSignal) =>
+      sendAsUser('/admin/payment-settings', { schema: paymentSettingsSchema, signal }),
+    updatePaymentSettings: (input: PaymentSettingsInput) =>
+      save('PUT', '/admin/payment-settings', paymentSettingsSchema, input),
+    listPayments: (query: AdminPaymentListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/admin/payments${toQuery(query)}`, { schema: adminPaymentPageSchema, signal }),
+    getAdminPayment: (id: string, signal?: AbortSignal) =>
+      sendAsUser(`/admin/payments/${id}`, { schema: adminPaymentSchema, signal }),
+    refundPayment: (id: string, input: RefundInput) =>
+      save('POST', `/payments/${id}/refund`, adminPaymentSchema, input),
+    listRefunds: (query: AdminRefundListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/admin/refunds${toQuery(query)}`, { schema: adminRefundPageSchema, signal }),
+    listReconciliations: (query: ReconciliationListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/admin/reconciliations${toQuery(query)}`, {
+        schema: reconciliationPageSchema,
+        signal,
+      }),
+    getReconciliation: (id: string, signal?: AbortSignal) =>
+      sendAsUser(`/admin/reconciliations/${id}`, { schema: reconciliationSchema, signal }),
+    reconcile: (input: ReconcileInput) =>
+      save('POST', '/admin/reconciliations', reconciliationSchema, input),
   };
 }

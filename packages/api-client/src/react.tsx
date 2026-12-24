@@ -1,10 +1,13 @@
 'use client';
 
 import {
+  type AdminPaymentListQuery,
+  type AdminRefundListQuery,
   type AdminRestaurantListQuery,
   type DishSearchQuery,
   type LocationQuery,
   MIN_SEARCH_LENGTH,
+  type ReconciliationListQuery,
   type RestaurantListQuery,
   type UserListQuery,
 } from '@tastora/schemas';
@@ -32,6 +35,7 @@ import { AuthProvider, useAuth } from './auth';
 import { type ApiClient, ApiError, createApiClient } from './client';
 
 const STATUS_REFRESH_MS = 15_000;
+const CONFIRM_REFRESH_MS = 5_000;
 
 interface ApiContextValue {
   baseUrl: string;
@@ -269,20 +273,36 @@ export function useQuote(addressId: string | undefined) {
   });
 }
 
+/** Shows what an order became, without loading it again. */
+export function useOrderChanged() {
+  const queryClient = useQueryClient();
+  return (order: Order) => queryClient.setQueryData(['order', order.id], order);
+}
+
 /** Hands a new order to its page, and forgets the cart it was made from. */
 export function useOrderPlaced() {
   const queryClient = useQueryClient();
+  const orderChanged = useOrderChanged();
   return (order: Order) => {
-    queryClient.setQueryData(['order', order.id], order);
+    orderChanged(order);
     queryClient.setQueryData(CART, { cart: null } satisfies CurrentCart);
   };
 }
 
-export function useOrder(id: string) {
+/** Looks again by itself while a payment is being confirmed, and when the time to pay runs out. */
+export function useOrder(id: string, isConfirming = false) {
   const { client } = useApi();
   return useQuery({
     queryKey: ['order', id],
     queryFn: ({ signal }) => client.getOrder(id, signal),
+    refetchInterval: ({ state: { data } }) => {
+      if (data?.status !== 'awaiting_payment') return false;
+      const { due, attempts } = data.payment;
+      if (isConfirming || !due || attempts.some(({ status }) => status === 'authorized')) {
+        return CONFIRM_REFRESH_MS;
+      }
+      return Math.max(CONFIRM_REFRESH_MS, new Date(due.payBy).getTime() - Date.now());
+    },
   });
 }
 
@@ -299,6 +319,59 @@ export function useCharges() {
   return useQuery({
     queryKey: ['admin-charges'],
     queryFn: ({ signal }) => client.getCharges(signal),
+  });
+}
+
+export function usePaymentSettings() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-payment-settings'],
+    queryFn: ({ signal }) => client.getPaymentSettings(signal),
+  });
+}
+
+export function useAdminPayments(query: AdminPaymentListQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-payments', 'list', query],
+    queryFn: ({ signal }) => client.listPayments(query, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAdminPayment(id: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-payments', id],
+    queryFn: ({ signal }) => client.getAdminPayment(id, signal),
+  });
+}
+
+export function useRefunds(query: AdminRefundListQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-payments', 'refunds', query],
+    queryFn: ({ signal }) => client.listRefunds(query, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useReconciliations(query: ReconciliationListQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-reconciliations', 'list', query],
+    queryFn: ({ signal }) => client.listReconciliations(query, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Looks again by itself until the comparison is finished. */
+export function useReconciliation(id: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-reconciliations', id],
+    queryFn: ({ signal }) => client.getReconciliation(id, signal),
+    refetchInterval: ({ state: { data } }) => (data?.status === 'running' ? 1_500 : false),
   });
 }
 
@@ -381,10 +454,14 @@ type QueryKey =
   | 'admin-charges'
   | 'admin-coupons'
   | 'admin-cuisines'
+  | 'admin-payment-settings'
+  | 'admin-payments'
+  | 'admin-reconciliations'
   | 'admin-restaurants'
   | 'branches'
   | 'cart'
   | 'menu'
+  | 'order'
   | 'public-menu'
   | 'public-restaurant'
   | 'quote'

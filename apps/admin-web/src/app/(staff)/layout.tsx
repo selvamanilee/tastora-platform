@@ -17,6 +17,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
               { href: '/restaurants', label: 'Restaurants', permission: 'restaurants:read' },
               { href: '/cuisines', label: 'Cuisines', permission: 'cuisines:manage' },
               { href: '/coupons', label: 'Coupons', permission: 'coupons:manage' },
+              { href: '/payments', label: 'Payments', permission: 'payments:read' },
               { href: '/charges', label: 'Charges', permission: 'charges:manage' },
               { href: '/users', label: 'Users', permission: 'users:read' },
             ]}

@@ -1,7 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import {
-  addRestaurant,
   ADMIN,
   clearLimits,
   CUSTOMER,
@@ -14,45 +13,12 @@ import {
   uniqueEmail,
   uniquePhone,
 } from './support';
-
-/** An island in the Arabian Sea with a PIN code of its own, 682551. */
-const ANDROTH = { latitude: 10.8153, longitude: 73.6815 };
+import { addKitchen, fillAddress, menu } from './ordering-support';
 
 test.beforeEach(clearLimits);
 
-const addKitchen = async (name = `Lagoon Kitchen ${randomInt(1e6)}`) => ({
-  name,
-  slug: await addRestaurant({
-    name,
-    ...ANDROTH,
-    dishes: [
-      {
-        name: 'Tuna biryani',
-        foodType: 'non_veg',
-        pricePaise: 24000,
-        variants: [
-          ['Regular', 0],
-          ['Large', 6000],
-        ],
-        addons: [['Extra raita', 3000]],
-      },
-      { name: 'Coconut rice', foodType: 'veg', pricePaise: 10000 },
-    ],
-  }),
-});
-
-const menu = (slug: string) => `${CUSTOMER}/restaurants/${slug}`;
 const total = (page: Page) =>
   page.getByRole('region', { name: 'Your bill' }).getByText(/^₹/).last();
-
-async function fillAddress(page: Page, pincode = '682551') {
-  await page.getByLabel('PIN code').fill(pincode);
-  await page.getByLabel('Nearest area').selectOption({ index: 1 });
-  await expect(page.getByLabel('State')).toHaveValue('Lakshadweep');
-  await page.getByLabel('Flat, house or building').fill('Beach House 2');
-  await page.getByLabel('Street and area').fill('Jetty Road');
-  await page.getByRole('button', { name: 'Save address' }).click();
-}
 
 async function verifyPhone(page: Page) {
   const phone = uniquePhone();
@@ -173,7 +139,7 @@ test('a customer checks out with an address, a phone number and a coupon', async
   await page.getByRole('button', { name: 'Edit Home' }).click();
   await fillAddress(page);
   await expect(page.getByText('Add your mobile number to place the order.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Place order/ })).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Continue to pay/ })).toBeHidden();
   await verifyPhone(page);
   await page.getByLabel('Delivery instructions').fill('Call from the jetty');
 
@@ -194,11 +160,12 @@ test('a customer checks out with an address, a phone number and a coupon', async
   page.on('request', (request) => {
     if (request.url().endsWith('/api/v1/checkout')) orders++;
   });
-  await page.getByRole('button', { name: `Place order for ${amount}` }).dblclick();
+  await page.getByRole('button', { name: `Continue to pay ${amount}` }).dblclick();
   await expect(page).toHaveURL(/\/orders\//);
   expect(orders).toBe(1);
   await expect(page.getByRole('heading', { name: `Your order from ${name}` })).toBeVisible();
-  await expect(page.getByText('Nothing has been charged')).toBeVisible();
+  await expect(page.getByText('Waiting for payment')).toBeVisible();
+  await expect(page.getByRole('button', { name: `Pay ${amount} online` })).toBeVisible();
   await expect(page.getByText('2 × Coconut rice')).toBeVisible();
   await expect(page.getByText('Call from the jetty')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Bill' })).toContainText(amount!);
@@ -221,7 +188,7 @@ test('checkout stops when the menu changes, and a lost answer makes no second or
   await page.goto(`${CUSTOMER}/checkout`);
   await fillAddress(page);
 
-  const place = page.getByRole('button', { name: /^Place order/ });
+  const place = page.getByRole('button', { name: /^Continue to pay/ });
   const dish = `UPDATE food_items SET %s WHERE name = 'Coconut rice'
     AND restaurant_id = (SELECT id FROM restaurants WHERE slug = $1)`;
   await expect(place).toBeEnabled();
