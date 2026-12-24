@@ -73,6 +73,9 @@ model User {
   restaurant Restaurant?
   reviews    Review[]
   favourites Favourite[]
+  addresses  Address[]
+  cart       Cart?
+  orders     Order[]
 
   @@index([createdAt])
   @@map("users")
@@ -258,6 +261,8 @@ model RestaurantBranch {
   longitude            Float
   deliveryRadiusMeters Int       @map("delivery_radius_meters")
   isAcceptingOrders    Boolean   @default(true) @map("is_accepting_orders")
+  /// Added once to every order.
+  packagingFeePaise    Int       @default(0) @map("packaging_fee_paise")
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt            DateTime? @map("deleted_at") @db.Timestamptz(3)
@@ -266,6 +271,8 @@ model RestaurantBranch {
   hours            OperatingHours[]
   holidays         BranchHoliday[]
   unavailableItems BranchUnavailableItem[]
+  carts            Cart[]
+  orders           Order[]
 
   @@index([restaurantId])
   @@map("restaurant_branches")
@@ -327,6 +334,8 @@ model FoodItem {
   variants      FoodVariant[]
   addons        FoodAddon[]
   unavailableAt BranchUnavailableItem[]
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
 
   @@index([restaurantId])
   @@index([categoryId])
@@ -340,7 +349,8 @@ model FoodVariant {
   priceDeltaPaise Int    @map("price_delta_paise")
   sortOrder       Int    @map("sort_order")
 
-  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+  foodItem  FoodItem   @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+  cartItems CartItem[]
 
   @@index([foodItemId])
   @@map("food_variants")
@@ -354,7 +364,8 @@ model FoodAddon {
   isAvailable Boolean @default(true) @map("is_available")
   sortOrder   Int     @map("sort_order")
 
-  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+  foodItem  FoodItem        @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+  cartItems CartItemAddon[]
 
   @@index([foodItemId])
   @@map("food_addons")
@@ -417,4 +428,227 @@ model Place {
   @@id([pincode, name])
   @@index([latitude, longitude])
   @@map("places")
+}
+
+model Address {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  label     String
+  /// Flat, house or building.
+  unit      String
+  street    String
+  landmark  String   @default("")
+  city      String
+  state     String
+  pincode   String
+  latitude  Float
+  longitude Float
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+/// One per person, for one branch. Holds choices and never prices.
+model Cart {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  couponId  String?  @map("coupon_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch RestaurantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  coupon Coupon?          @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items  CartItem[]
+
+  @@index([branchId])
+  @@index([couponId])
+  @@map("carts")
+}
+
+model CartItem {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cartId     String   @map("cart_id") @db.Uuid
+  foodItemId String   @map("food_item_id") @db.Uuid
+  /// Becomes null when the owner removes the variant, so that the line can say so.
+  variantId  String?  @map("variant_id") @db.Uuid
+  quantity   Int
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  cart     Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  foodItem FoodItem        @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+  variant  FoodVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  addons   CartItemAddon[]
+
+  @@index([cartId])
+  @@index([foodItemId])
+  @@index([variantId])
+  @@map("cart_items")
+}
+
+model CartItemAddon {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cartItemId String  @map("cart_item_id") @db.Uuid
+  /// Becomes null when the owner removes the add-on, so that the line can say so.
+  addonId    String? @map("addon_id") @db.Uuid
+
+  cartItem CartItem   @relation(fields: [cartItemId], references: [id], onDelete: Cascade)
+  addon    FoodAddon? @relation(fields: [addonId], references: [id], onDelete: SetNull)
+
+  @@unique([cartItemId, addonId])
+  @@index([addonId])
+  @@map("cart_item_addons")
+}
+
+/// What Tastora charges. Exactly one row, created by a migration. Rates are in basis points: 500 is 5%.
+model ChargeSettings {
+  id                     Int      @id @default(1) @db.SmallInt
+  deliveryBasePaise      Int      @map("delivery_base_paise")
+  /// Covered by the base fee.
+  deliveryIncludedMeters Int      @map("delivery_included_meters")
+  /// For each kilometre started after that.
+  deliveryPerKmPaise     Int      @map("delivery_per_km_paise")
+  platformFeePaise       Int      @map("platform_fee_paise")
+  foodTaxBasisPoints     Int      @map("food_tax_basis_points")
+  serviceTaxBasisPoints  Int      @map("service_tax_basis_points")
+  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("charge_settings")
+}
+
+enum CouponKind {
+  percent
+  amount
+
+  @@map("coupon_kind")
+}
+
+/// Its terms never change once it exists. Only is_active does.
+model Coupon {
+  id               String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Upper case.
+  code             String     @unique
+  kind             CouponKind
+  /// A percentage, or an amount in paise.
+  value            Int
+  maxDiscountPaise Int?       @map("max_discount_paise")
+  minSubtotalPaise Int        @default(0) @map("min_subtotal_paise")
+  startsAt         DateTime   @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime?  @map("ends_at") @db.Timestamptz(3)
+  totalLimit       Int?       @map("total_limit")
+  perCustomerLimit Int?       @map("per_customer_limit")
+  isActive         Boolean    @default(true) @map("is_active")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  carts       Cart[]
+  redemptions CouponRedemption[]
+
+  @@index([createdAt])
+  @@map("coupons")
+}
+
+/// The order holds the discount and the customer.
+model CouponRedemption {
+  orderId  String @id @map("order_id") @db.Uuid
+  couponId String @map("coupon_id") @db.Uuid
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  @@index([couponId])
+  @@map("coupon_redemptions")
+}
+
+enum OrderStatus {
+  awaiting_payment
+
+  @@map("order_status")
+}
+
+/// A snapshot. Names, prices, rates and the address stay as they were when it was placed.
+model Order {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId     String      @map("customer_id") @db.Uuid
+  branchId       String      @map("branch_id") @db.Uuid
+  status         OrderStatus @default(awaiting_payment)
+  /// Chosen by the browser for one press of the button. Sending it again returns this order.
+  idempotencyKey String      @map("idempotency_key") @db.Uuid
+  restaurantName String      @map("restaurant_name")
+  branchName     String      @map("branch_name")
+
+  contactName  String? @map("contact_name")
+  contactPhone String  @map("contact_phone")
+  unit         String
+  street       String
+  landmark     String
+  city         String
+  state        String
+  pincode      String
+  latitude     Float
+  longitude    Float
+  instructions String  @default("")
+
+  distanceMeters        Int     @map("distance_meters")
+  subtotalPaise         Int     @map("subtotal_paise")
+  discountPaise         Int     @map("discount_paise")
+  packagingFeePaise     Int     @map("packaging_fee_paise")
+  deliveryFeePaise      Int     @map("delivery_fee_paise")
+  platformFeePaise      Int     @map("platform_fee_paise")
+  foodTaxPaise          Int     @map("food_tax_paise")
+  serviceTaxPaise       Int     @map("service_tax_paise")
+  totalPaise            Int     @map("total_paise")
+  foodTaxBasisPoints    Int     @map("food_tax_basis_points")
+  serviceTaxBasisPoints Int     @map("service_tax_basis_points")
+  couponCode            String? @map("coupon_code")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer   User              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branch     RestaurantBranch  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  items      OrderItem[]
+  redemption CouponRedemption?
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, createdAt])
+  @@index([branchId, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  foodItemId     String   @map("food_item_id") @db.Uuid
+  position       Int      @db.SmallInt
+  name           String
+  foodType       FoodType @map("food_type")
+  variantName    String?  @map("variant_name")
+  quantity       Int
+  /// With the variant and add-ons.
+  unitPricePaise Int      @map("unit_price_paise")
+  totalPaise     Int      @map("total_paise")
+
+  order    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  foodItem FoodItem         @relation(fields: [foodItemId], references: [id], onDelete: Restrict)
+  addons   OrderItemAddon[]
+
+  @@unique([orderId, position])
+  @@index([foodItemId])
+  @@map("order_items")
+}
+
+model OrderItemAddon {
+  orderItemId String @map("order_item_id") @db.Uuid
+  position    Int    @db.SmallInt
+  name        String
+  pricePaise  Int    @map("price_paise")
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@id([orderItemId, position])
+  @@map("order_item_addons")
 }

@@ -75,6 +75,8 @@ export interface BranchAddress {
 export interface Branch extends BranchAddress {
   id: string;
   isAcceptingOrders: boolean;
+  /** Added once to every order. */
+  packagingFeePaise: number;
   hours: OpeningInterval[];
   /** Dates (YYYY-MM-DD) when the branch does not open. */
   holidays: string[];

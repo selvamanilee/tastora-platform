@@ -62,6 +62,7 @@ export function toBranchDetails(row: BranchRow) {
 export const toBranch = (row: BranchRow): Branch => ({
   ...toBranchDetails(row),
   isAcceptingOrders: row.isAcceptingOrders,
+  packagingFeePaise: row.packagingFeePaise,
   unavailableItemIds: row.unavailableItems.map(({ foodItemId }) => foodItemId),
 });
 

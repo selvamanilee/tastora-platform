@@ -33,6 +33,8 @@ export const PERMISSIONS = [
   'restaurants:read',
   'restaurants:review',
   'cuisines:manage',
+  'coupons:manage',
+  'charges:manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -49,6 +51,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'restaurants:read',
     'restaurants:review',
     'cuisines:manage',
+    'coupons:manage',
+    'charges:manage',
   ],
 };
 

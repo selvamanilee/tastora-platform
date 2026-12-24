@@ -59,6 +59,12 @@ export const updateRestaurantSchema = z.strictObject({
 
 // --- Branches ---
 
+const packagingFee = z
+  .number('Enter an amount, or 0.')
+  .int()
+  .min(0, 'Enter an amount, or 0.')
+  .max(10_000, 'Charge up to ₹100.');
+
 export const branchSchema = z.strictObject({
   name: text(80, 'Enter a name for this branch.'),
   phone: phoneSchema,
@@ -83,9 +89,13 @@ export const branchSchema = z.strictObject({
     .int()
     .min(500, 'Deliver to at least 0.5 km.')
     .max(20_000, 'Deliver up to 20 km.'),
+  packagingFeePaise: packagingFee.default(0),
 });
 
-export const updateBranchSchema = branchSchema.extend({ isAcceptingOrders: z.boolean() }).partial();
+/** Fields that are left out keep their value, so the default above must not apply here. */
+export const updateBranchSchema = branchSchema
+  .extend({ isAcceptingOrders: z.boolean(), packagingFeePaise: packagingFee })
+  .partial();
 
 const openingIntervalSchema = z.object({
   day: z.number().int().min(0).max(6),
@@ -277,6 +287,7 @@ export const branchAddressFields = {
 export const branchResponseSchema = z.object({
   ...branchAddressFields,
   isAcceptingOrders: z.boolean(),
+  packagingFeePaise: z.number(),
   unavailableItemIds: z.array(z.uuid()),
 }) satisfies z.ZodType<Branch>;
 export const branchListSchema = z.array(branchResponseSchema);

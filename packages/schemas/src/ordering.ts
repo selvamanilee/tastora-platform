@@ -1,0 +1,226 @@
+import {
+  type Address,
+  type Bill,
+  type Charges,
+  type Coupon,
+  COUPON_KINDS,
+  type CurrentCart,
+  FOOD_TYPES,
+  LINE_PROBLEMS,
+  type Order,
+  ORDER_PROBLEMS,
+  ORDER_STATUSES,
+  type Quote,
+} from '@tastora/types';
+import { z } from 'zod';
+import { nullableText, optionalText, text } from './fields';
+import { branchSchema } from './restaurant';
+
+export const MAX_LINE_QUANTITY = 20;
+
+// --- Requests ---
+
+const quantity = z
+  .number()
+  .int()
+  .min(1, 'Order at least one.')
+  .max(MAX_LINE_QUANTITY, `Order up to ${MAX_LINE_QUANTITY} of a dish.`);
+
+/** Says what was chosen. Prices are not accepted: the API looks them up. */
+export const addCartItemSchema = z.strictObject({
+  branchId: z.uuid(),
+  foodItemId: z.uuid(),
+  variantId: z.uuid().nullable().default(null),
+  addonIds: z
+    .array(z.uuid())
+    .max(30)
+    .default([])
+    .transform((ids) => [...new Set(ids)]),
+  quantity: quantity.default(1),
+  /** Empties a cart from another branch first. Without it, that is refused. */
+  replace: z.boolean().default(false),
+});
+export const updateCartItemSchema = z.strictObject({ quantity });
+
+const couponCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9]{3,20}$/, 'Use 3 to 20 letters and numbers.');
+export const applyCouponSchema = z.strictObject({ code: couponCode });
+
+const { city, state, pincode, latitude, longitude } = branchSchema.shape;
+export const addressSchema = z.strictObject({
+  label: text(30, 'Give it a name, such as Home.'),
+  unit: text(100, 'Enter the flat, house or building.'),
+  street: text(200, 'Enter the street and area.'),
+  landmark: optionalText(100),
+  city,
+  state,
+  pincode,
+  latitude,
+  longitude,
+});
+
+export const quoteSchema = z.strictObject({ addressId: z.uuid('Choose an address.') });
+export const checkoutSchema = quoteSchema.extend({
+  /** Made once for each order the customer means to place, and sent again when retrying. */
+  idempotencyKey: z.uuid(),
+  instructions: optionalText(250),
+  /** What the customer saw. The order is refused if the API works out anything else. */
+  expectedTotalPaise: z.number().int().min(0),
+});
+
+const paise = (max: number, message: string) => z.number(message).int().min(0, message).max(max);
+const basisPoints = z
+  .number('Enter a percentage.')
+  .int('Use up to two decimals.')
+  .min(0, 'Enter a percentage.')
+  .max(5000, 'Enter up to 50%.');
+
+export const chargesSchema = z.strictObject({
+  deliveryBasePaise: paise(100_000, 'Enter an amount.'),
+  deliveryIncludedMeters: z.number('Enter a distance.').int().min(0).max(20_000),
+  deliveryPerKmPaise: paise(100_000, 'Enter an amount.'),
+  platformFeePaise: paise(100_000, 'Enter an amount.'),
+  foodTaxBasisPoints: basisPoints,
+  serviceTaxBasisPoints: basisPoints,
+}) satisfies z.ZodType<Charges>;
+
+const limit = z.number('Enter a whole number.').int('Enter a whole number.').min(1).max(10_000_000);
+export const createCouponSchema = z
+  .strictObject({
+    code: couponCode,
+    kind: z.enum(COUPON_KINDS),
+    /** A percentage, or an amount in paise. */
+    value: z.number('Enter the discount.').int('Enter a whole number.').min(1).max(10_000_000),
+    maxDiscountPaise: z.number().int().min(100).max(10_000_000).nullable().default(null),
+    minSubtotalPaise: z.number('Enter an amount.').int().min(0).max(10_000_000).default(0),
+    startsAt: z.iso.datetime('Choose a start.'),
+    endsAt: z.iso.datetime('Choose an end.').nullable().default(null),
+    totalLimit: limit.nullable().default(null),
+    perCustomerLimit: limit.nullable().default(1),
+  })
+  .superRefine(({ kind, value, maxDiscountPaise, startsAt, endsAt }, ctx) => {
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message });
+    if (kind === 'percent' && value > 100) issue('value', 'Enter up to 100%.');
+    if (kind === 'amount' && maxDiscountPaise !== null) {
+      issue('maxDiscountPaise', 'Only a percentage needs a limit.');
+    }
+    if (endsAt && new Date(endsAt) <= new Date(startsAt)) issue('endsAt', 'End after the start.');
+  });
+export const updateCouponSchema = z.strictObject({ isActive: z.boolean() });
+
+export type AddCartItemInput = z.output<typeof addCartItemSchema>;
+export type UpdateCartItemInput = z.output<typeof updateCartItemSchema>;
+export type ApplyCouponInput = z.output<typeof applyCouponSchema>;
+export type AddressInput = z.output<typeof addressSchema>;
+export type QuoteInput = z.output<typeof quoteSchema>;
+export type CheckoutInput = z.output<typeof checkoutSchema>;
+export type ChargesInput = z.output<typeof chargesSchema>;
+export type CreateCouponInput = z.output<typeof createCouponSchema>;
+export type UpdateCouponInput = z.output<typeof updateCouponSchema>;
+
+// --- Responses ---
+
+const problemsSchema = z.array(z.object({ code: z.enum(ORDER_PROBLEMS), message: z.string() }));
+export const cartProblemsSchema = z.object({ problems: problemsSchema });
+
+const lineFields = {
+  name: z.string(),
+  foodType: z.enum(FOOD_TYPES),
+  variantName: nullableText,
+  addonNames: z.array(z.string()),
+  quantity: z.number(),
+  totalPaise: z.number(),
+};
+
+export const currentCartSchema = z.object({
+  cart: z
+    .object({
+      restaurant: z.object({ id: z.uuid(), name: z.string(), slug: z.string() }),
+      branch: z.object({ id: z.uuid(), name: z.string() }),
+      lines: z.array(
+        z.object({
+          ...lineFields,
+          id: z.uuid(),
+          foodItemId: z.uuid(),
+          imageId: nullableText,
+          unitPricePaise: z.number(),
+          problem: z.enum(LINE_PROBLEMS).nullable(),
+        }),
+      ),
+      itemCount: z.number(),
+      subtotalPaise: z.number(),
+      couponCode: nullableText,
+      problems: problemsSchema,
+    })
+    .nullable(),
+}) satisfies z.ZodType<CurrentCart>;
+
+const addressFields = {
+  unit: z.string(),
+  street: z.string(),
+  landmark: z.string(),
+  city: z.string(),
+  state: z.string(),
+  pincode: z.string(),
+};
+export const addressResponseSchema = z.object({
+  ...addressFields,
+  id: z.uuid(),
+  label: z.string(),
+  latitude: z.number(),
+  longitude: z.number(),
+}) satisfies z.ZodType<Address>;
+export const addressListSchema = z.array(addressResponseSchema);
+
+const billSchema = z.object({
+  subtotalPaise: z.number(),
+  discountPaise: z.number(),
+  packagingFeePaise: z.number(),
+  deliveryFeePaise: z.number(),
+  platformFeePaise: z.number(),
+  foodTaxPaise: z.number(),
+  serviceTaxPaise: z.number(),
+  totalPaise: z.number(),
+}) satisfies z.ZodType<Bill>;
+
+export const quoteResponseSchema = z.object({
+  bill: billSchema.nullable(),
+  distanceMeters: z.number(),
+  coupon: z.object({ code: z.string(), problem: nullableText }).nullable(),
+  problems: problemsSchema,
+}) satisfies z.ZodType<Quote>;
+
+export const orderSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(ORDER_STATUSES),
+  createdAt: z.string(),
+  restaurantName: z.string(),
+  branchName: z.string(),
+  contactName: nullableText,
+  contactPhone: z.string(),
+  address: z.object(addressFields),
+  instructions: z.string(),
+  lines: z.array(z.object(lineFields)),
+  couponCode: nullableText,
+  bill: billSchema,
+}) satisfies z.ZodType<Order>;
+
+export const couponSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  kind: z.enum(COUPON_KINDS),
+  value: z.number(),
+  maxDiscountPaise: z.number().nullable(),
+  minSubtotalPaise: z.number(),
+  startsAt: z.string(),
+  endsAt: nullableText,
+  totalLimit: z.number().nullable(),
+  perCustomerLimit: z.number().nullable(),
+  isActive: z.boolean(),
+  usedCount: z.number(),
+}) satisfies z.ZodType<Coupon>;
+export const couponListSchema = z.array(couponSchema);

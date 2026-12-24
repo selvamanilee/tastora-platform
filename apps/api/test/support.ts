@@ -41,6 +41,8 @@ export async function startApp(extraModules: Type[] = []) {
   /** Removes accounts, restaurants and counters. Roles stay: a migration creates them. */
   async function reset(): Promise<void> {
     await prisma.auditLog.deleteMany();
+    await prisma.order.deleteMany();
+    await prisma.coupon.deleteMany();
     await prisma.restaurant.deleteMany();
     await prisma.cuisine.deleteMany();
     await prisma.user.deleteMany();
