@@ -1,4 +1,4 @@
-import { Button } from '@tastora/ui';
+import { Button } from './button';
 
 export function Pager({
   total,

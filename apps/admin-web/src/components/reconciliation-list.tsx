@@ -6,6 +6,7 @@ import type { ReconciliationSummary } from '@tastora/types';
 import {
   Button,
   ButtonLink,
+  Pager,
   ProblemNotice,
   QueryView,
   StatusTag,
@@ -15,7 +16,6 @@ import {
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { formatDate, formatDay } from './format';
-import { Pager } from './pager';
 
 const PAGE_SIZE = 20;
 const INDIA_OFFSET_MS = 5.5 * 60 * 60_000;

@@ -15,7 +15,7 @@ export function Home() {
         product="Partner"
         tone="leaf"
         headline="Your kitchen, open to the whole city."
-        description="Register your restaurant, add your branches and menu, and send it to us for approval. Taking orders comes next."
+        description="Register your restaurant, add your branches and menu, and send it to us for approval. Then take orders and run your kitchen from here."
       />
     );
   }

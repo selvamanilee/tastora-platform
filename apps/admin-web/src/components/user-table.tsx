@@ -2,9 +2,8 @@
 
 import { useAuth, useUsers } from '@tastora/api-client/react';
 import type { UserSummary } from '@tastora/types';
-import { Button, ProblemNotice, Skeleton, TextField } from '@tastora/ui';
+import { Button, Pager, ProblemNotice, Skeleton, TextField } from '@tastora/ui';
 import { useState } from 'react';
-import { Pager } from './pager';
 import { ROLE_LABELS } from './role-labels';
 import { RolesDialog } from './roles-dialog';
 import { useSearch } from './use-search';

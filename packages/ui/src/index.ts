@@ -11,6 +11,8 @@ export { AppNav } from './components/app-nav';
 export { Button, ButtonLink } from './components/button';
 export { Dialog } from './components/dialog';
 export { FoodMark } from './components/food-mark';
+export { NewsList } from './components/news-list';
+export { Pager } from './components/pager';
 export { Photo } from './components/photo';
 export { PortalPage } from './components/portal-page';
 export { ProblemNotice } from './components/problem-notice';

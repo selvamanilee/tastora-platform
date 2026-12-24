@@ -118,7 +118,42 @@ real state of its own.
   constraint also checks that the parts add up to the total.
 - **Orders are snapshots.** They never read the menu, the address book or the settings again.
 - **Coupon terms cannot be changed**, only switched on and off. A use counts from checkout, and is
-  given back only when the order is cancelled for not being paid.
+  given back when the order is not paid, turned down or cancelled.
+
+## Orders
+
+```mermaid
+stateDiagram-v2
+  [*] --> awaiting_payment
+  awaiting_payment --> placed: paid, or cash chosen
+  awaiting_payment --> payment_failed: not paid in time
+  awaiting_payment --> cancelled: customer
+  placed --> accepted: restaurant
+  placed --> rejected: restaurant, or no answer
+  placed --> cancelled: customer
+  accepted --> preparing: restaurant
+  accepted --> cancelled: customer or restaurant
+  preparing --> ready: restaurant
+  preparing --> cancelled: restaurant
+  ready --> picked_up: restaurant
+  ready --> cancelled: restaurant
+```
+
+- **One service changes statuses**, `ordering/order-status.service.ts`, by the table in
+  `ordering/order-moves.ts`. It locks the order, refuses any move that is not in the table, and in the
+  same transaction writes the history, the notifications and the refunds. Checkout, payments, jobs, the
+  customer and the restaurant all go through it.
+- **When two people act at once**, the lock lets one go first and the other is judged by the new status.
+- **Stopping an order returns the money.** What was paid online and not refunded yet becomes a refund.
+  It is sent after the transaction, and again by the payment jobs if that fails.
+- **A restaurant has ten minutes to answer.** Then a job turns the order down.
+- **The database refuses changes** to an order's contents and total, its dishes, and its history.
+- **The kitchen sees** the dishes and the customer's first name. It never gets the phone number, the
+  address, the delivery instructions or the payment.
+- **Order numbers** have eight digits and are not in sequence, so they do not show how many orders there
+  are. They are for people: access always checks who owns the order.
+- **Pages ask again** every 10 seconds for orders and every 30 for notifications, until Phase 10 sends
+  changes by itself.
 
 ## Payments
 
@@ -140,7 +175,7 @@ real state of its own.
 - **Cash on delivery** has three settings: on or off, the largest order, and how many orders a customer
   must have paid online first.
 - **Jobs run inside the API**, every minute under a Redis lock, because the worker has no database
-  access. They settle unpaid orders, send waiting refunds, check slow ones, and after 3 am Indian time
+  access. They turn down unanswered orders, settle unpaid ones, send waiting refunds, check slow ones, and after 3 am Indian time
   compare the day before with Razorpay.
 - **Reconciliation** adds news that got lost, and reports different amounts, payments Razorpay does not
   list, and money Razorpay received for something else. It compares payments and refunds, not the
@@ -162,14 +197,20 @@ Unused uploads expire after a day.
 
 ## Known limits
 
-- Reviews do not need an order, because orders do not exist yet. Require a delivered order from
-  Phase 7. Until the admin portal can hide reviews (Phase 9), only their authors can remove them.
+- Reviews do not need an order, because no order is delivered yet. Require one from Phase 8.
+  Until the admin portal can hide reviews (Phase 9), only their authors can remove them.
 - Areas are placed by PIN code and are approximate, a few by several kilometres. The browser's own
   location is more exact. An address is accepted within 40 km of its PIN code's known positions, and
   the delivery fee depends on that position.
 - Delivery distance is a straight line, not the road.
-- A paid order stops at `placed`. The list of past orders, order numbers, cancelling and the
-  restaurant's side are Phase 7. Until then a paid order reaches no kitchen: do not take real money.
+- An order ends at `picked_up`. Assigning a rider, tracking and `delivered` are Phase 8, so do not take
+  real orders yet.
+- The restaurant has to keep the portal open to notice an order. Sound, email, text messages and push
+  are Phase 10.
+- Administrators see an order through its payment. Their own order screens, and cancelling for
+  someone, are Phase 9.
+- Orders that were `placed` before Phase 7 are turned down and refunded within a minute of the upgrade,
+  because no restaurant ever saw them.
 - A cash payment stays `pending`. Phase 8 marks it paid when the rider hands it over.
 - Ordering needs a verified phone number, so an SMS provider is required before launch.
 

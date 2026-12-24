@@ -2,10 +2,9 @@
 
 import { useAdminRestaurants } from '@tastora/api-client/react';
 import { RESTAURANT_STATUSES, type RestaurantStatus } from '@tastora/types';
-import { ButtonLink, QueryView, SelectField, TextField } from '@tastora/ui';
+import { ButtonLink, Pager, QueryView, SelectField, TextField } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDate } from './format';
-import { Pager } from './pager';
 import { RestaurantStatusTag, STATUS_LABEL } from './restaurant-status';
 import { useSearch } from './use-search';
 

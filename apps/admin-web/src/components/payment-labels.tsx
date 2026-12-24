@@ -25,6 +25,7 @@ export const REFUND_LABEL: Record<RefundStatus, string> = {
 export const REASON_LABEL: Record<RefundReason, string> = {
   not_needed: 'Automatic: the order no longer needed this money',
   staff: 'Asked for by staff',
+  order_stopped: 'Automatic: the order was cancelled or turned down',
   provider: 'Made in Razorpay’s dashboard',
 };
 const ATTEMPT_LABEL: Record<AttemptStatus, string> = {

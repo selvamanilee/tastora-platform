@@ -16,7 +16,7 @@ export function CartLink() {
       href="/cart"
       aria-label={count ? `Cart, ${countItems(count)}` : undefined}
       className={cn(
-        'shrink-0 lg:col-start-5 lg:row-start-1',
+        'shrink-0 xl:col-start-6 xl:row-start-1',
         count > 0 && 'gap-2 bg-leaf-deep px-4',
       )}
     >

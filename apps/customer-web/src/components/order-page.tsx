@@ -2,14 +2,16 @@
 
 import { ApiError } from '@tastora/api-client';
 import { useOrder } from '@tastora/api-client/react';
-import { formatPaise } from '@tastora/schemas';
+import { formatOrderNumber, formatPaise } from '@tastora/schemas';
 import { ButtonLink, FoodMark, QueryView } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { describeAddress } from './address-picker';
 import { Bill } from './bill';
 import { describeOptions } from './cart-page';
-import { OrderStatusTag, PaymentPanel, type PaymentPanelProps } from './payment-panel';
+import { OrderActions } from './order-actions';
+import { OrderProgress, OrderStatusTag, OrderTimeline } from './order-progress';
+import { PaymentPanel, type PaymentPanelProps } from './payment-panel';
 import { PaymentHistory } from './payment-history';
 
 export function OrderView({ id }: { id: string }) {
@@ -44,16 +46,22 @@ function Details({ order, isConfirming, onConfirming }: PaymentPanelProps) {
   const { restaurantName, branchName, address, instructions, lines } = order;
   return (
     <>
-      <OrderStatusTag order={order} />
+      <OrderStatusTag status={order.status} />
       <h1 className="display-type mt-3 text-[clamp(1.875rem,4.5vw,2.75rem)]">
         Your order from {restaurantName}
       </h1>
       <p className="mt-1 text-muted-foreground">
-        {branchName}, {formatDateTime(order.createdAt)}
+        Order {formatOrderNumber(order.number)}, {branchName}, {formatDateTime(order.createdAt)}
       </p>
-      <PaymentPanel order={order} isConfirming={isConfirming} onConfirming={onConfirming} />
+      {order.status === 'awaiting_payment' ? (
+        <PaymentPanel order={order} isConfirming={isConfirming} onConfirming={onConfirming} />
+      ) : (
+        <OrderProgress order={order} />
+      )}
+      <OrderActions order={order} />
       <div className="mt-9 grid items-start gap-9 lg:grid-cols-[1fr_22rem] lg:gap-14">
         <div className="space-y-9">
+          <OrderTimeline events={order.timeline} />
           <section aria-labelledby="dishes">
             <h2 id="dishes" className="text-2xl font-bold">
               Dishes

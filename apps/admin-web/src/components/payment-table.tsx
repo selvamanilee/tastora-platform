@@ -8,10 +8,9 @@ import {
   type PaymentProvider,
   type PaymentStatus,
 } from '@tastora/types';
-import { ButtonLink, QueryView, SelectField, TextField } from '@tastora/ui';
+import { ButtonLink, Pager, QueryView, SelectField, TextField } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDate } from './format';
-import { Pager } from './pager';
 import { PAYMENT_LABEL, PaymentTag, PROVIDER_LABEL } from './payment-labels';
 import { useSearch } from './use-search';
 

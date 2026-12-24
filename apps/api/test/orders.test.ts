@@ -443,6 +443,8 @@ describe('news', () => {
     ]);
     expect((await news(asha)).items).toEqual([]);
     await kitchen.accept().expect(200);
+    // Answering an order settles the news that it is new.
+    expect((await news(portal)).unreadCount).toBe(0);
     const list = await news(asha);
     expect(list).toMatchObject({
       unreadCount: 1,

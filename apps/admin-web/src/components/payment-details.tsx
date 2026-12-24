@@ -1,7 +1,13 @@
 'use client';
 
 import { useAdminPayment, useApi, useAuth, useInvalidate } from '@tastora/api-client/react';
-import { formatPaise, parseRupees, refundSchema, toRupeeText } from '@tastora/schemas';
+import {
+  formatOrderNumber,
+  formatPaise,
+  parseRupees,
+  refundSchema,
+  toRupeeText,
+} from '@tastora/schemas';
 import type { AdminPayment } from '@tastora/types';
 import {
   Button,
@@ -46,9 +52,7 @@ function Details({ payment }: { payment: AdminPayment }) {
         <Fact label="Paid by">{PROVIDER_LABEL[payment.provider]}</Fact>
         <Fact label="Started">{formatDate(payment.createdAt)}</Fact>
         <Fact label="Paid">{payment.paidAt ? formatDate(payment.paidAt) : 'Not yet'}</Fact>
-        <Fact label="Order">
-          <span className="break-all">{payment.orderId}</span>
-        </Fact>
+        <Fact label="Order">{formatOrderNumber(payment.orderNumber)}</Fact>
       </dl>
       {payment.provider === 'razorpay' && (
         <section aria-labelledby="attempts" className="mt-10">

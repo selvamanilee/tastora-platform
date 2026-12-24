@@ -43,11 +43,11 @@ test('a payment fails, and the second one places the order', async ({ page }) =>
 
   await payOnline(page).click();
   await razorpay(page).getByRole('button', { name: 'Pay' }).click();
-  await expect(page.getByText('Order placed')).toBeVisible();
+  await expect(page.getByText('Waiting for the restaurant')).toBeVisible();
   await expect(page.getByText(/^You paid ₹\d+/)).toBeVisible();
   await expect(payOnline(page)).toBeHidden();
   await page.reload();
-  await expect(page.getByText('Order placed')).toBeVisible();
+  await expect(page.getByText('Waiting for the restaurant')).toBeVisible();
   const history = page.getByRole('region', { name: 'Online payments' });
   await expect(history.getByRole('listitem')).toHaveCount(2);
   await expect(history).toContainText('UPI');
@@ -67,7 +67,7 @@ test('a lost confirmation does not ask the customer to pay again', async ({ page
   ).toBeVisible();
   await expect(payOnline(page)).toBeHidden();
   isHidden = false;
-  await expect(page.getByText('Order placed')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Waiting for the restaurant')).toBeVisible({ timeout: 15_000 });
 });
 
 test('a customer chooses cash, and says so when Razorpay’s window is blocked', async ({ page }) => {
@@ -76,7 +76,7 @@ test('a customer chooses cash, and says so when Razorpay’s window is blocked',
   await payOnline(page).click();
   await expect(problem(page)).toContainText('We couldn’t open the payment window');
   await page.getByRole('button', { name: 'Pay in cash on delivery' }).click();
-  await expect(page.getByText('Order placed')).toBeVisible();
+  await expect(page.getByText('Waiting for the restaurant')).toBeVisible();
   await expect(page.getByText(/^Pay ₹.* in cash when your food arrives/)).toBeVisible();
   await expect(page.getByRole('region', { name: 'Online payments' })).toBeHidden();
 });
@@ -88,7 +88,7 @@ test('an administrator refunds part of a payment and compares the day', async ({
   const { email, kitchen } = await startOrder(page);
   await payOnline(page).click();
   await razorpay(page).getByRole('button', { name: 'Pay' }).click();
-  await expect(page.getByText('Order placed')).toBeVisible();
+  await expect(page.getByText('Waiting for the restaurant')).toBeVisible();
 
   const staff = await (await browser.newContext()).newPage();
   await openAdmin(staff, '/payments');

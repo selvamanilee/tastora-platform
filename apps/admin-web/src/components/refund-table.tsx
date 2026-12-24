@@ -3,10 +3,9 @@
 import { useRefunds } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
 import { REFUND_STATUSES, type RefundStatus } from '@tastora/types';
-import { ButtonLink, QueryView, SelectField } from '@tastora/ui';
+import { ButtonLink, Pager, QueryView, SelectField } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDate } from './format';
-import { Pager } from './pager';
 import { REASON_LABEL, REFUND_LABEL, RefundTag } from './payment-labels';
 
 const PAGE_SIZE = 20;

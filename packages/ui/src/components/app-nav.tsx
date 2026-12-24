@@ -10,6 +10,8 @@ export interface NavLink {
   href: string;
   label: string;
   permission?: Permission;
+  /** Something waiting there, such as new orders. */
+  count?: number;
 }
 
 /** The main sections of an app, limited to what the signed-in person may open. */
@@ -23,7 +25,7 @@ export function AppNav({ links }: { links: NavLink[] }) {
       {auth.status === 'signed-in' &&
         links
           .filter((link) => !link.permission || permissions.includes(link.permission))
-          .map(({ href, label }) => {
+          .map(({ href, label, count }) => {
             const current = pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
             return (
               <Link
@@ -36,6 +38,12 @@ export function AppNav({ links }: { links: NavLink[] }) {
                 )}
               >
                 {label}
+                {!!count && (
+                  <span className="ml-2 rounded-sm bg-turmeric px-1.5 text-leaf-deep tabular-nums">
+                    {count}
+                    <span className="sr-only"> new</span>
+                  </span>
+                )}
               </Link>
             );
           })}

@@ -19,6 +19,14 @@ export class NotificationsService {
     await tx.notification.create({ data });
   }
 
+  /** Marks what was said about an order as read, once it no longer matters. */
+  async settle(tx: Tx, orderId: string, audience: NotificationAudience): Promise<void> {
+    await tx.notification.updateMany({
+      where: { orderId, audience, readAt: null },
+      data: { readAt: new Date() },
+    });
+  }
+
   async list(userId: string, audience: NotificationAudience): Promise<NotificationList> {
     const [rows, unreadCount] = await this.prisma.$transaction([
       this.prisma.notification.findMany({

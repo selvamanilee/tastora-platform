@@ -2,11 +2,11 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 6 of 12 (payments).** Customers find restaurants that deliver to them, fill a cart, use
+**Status: Phase 7 of 12 (order management).** Customers find restaurants that deliver to them, fill a cart, use
 coupons, and pay online through Razorpay or in cash on delivery. Owners manage their restaurant and
 menu; administrators approve restaurants, make coupons, set fees and tax rates, refund payments and
-compare each day with Razorpay's records. Restaurants receive orders in Phase 7: until then nobody is
-told to cook.
+compare each day with Razorpay's records. Restaurants accept orders and cook them from a kitchen board,
+and customers follow, cancel and repeat their orders. Riders come in Phase 8.
 
 | App                   | Port | What it is                      |
 | --------------------- | ---- | ------------------------------- |

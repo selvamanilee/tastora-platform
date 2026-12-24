@@ -26,7 +26,7 @@ const STATUS: Record<RestaurantStatus, { tone: StatusTone; label: string; messag
   approved: {
     tone: 'good',
     label: 'Approved',
-    message: 'Your restaurant and menu are public. Ordering isn’t open yet.',
+    message: 'Your restaurant and menu are public, and customers can order.',
   },
   rejected: {
     tone: 'bad',

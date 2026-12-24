@@ -7,7 +7,9 @@ import {
   type DishSearchQuery,
   type LocationQuery,
   MIN_SEARCH_LENGTH,
+  type OrderListQuery,
   type ReconciliationListQuery,
+  type RestaurantOrderListQuery,
   type RestaurantListQuery,
   type UserListQuery,
 } from '@tastora/schemas';
@@ -20,14 +22,17 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type {
-  AppName,
-  CurrentCart,
-  GeoPoint,
-  Order,
-  Page,
-  PublicRestaurantSummary,
-  ServerToClientEvents,
+import {
+  KITCHEN_STATUSES,
+  type NotificationList,
+  type OrderStatus,
+  type AppName,
+  type CurrentCart,
+  type GeoPoint,
+  type Order,
+  type Page,
+  type PublicRestaurantSummary,
+  type ServerToClientEvents,
 } from '@tastora/types';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
@@ -36,6 +41,9 @@ import { type ApiClient, ApiError, createApiClient } from './client';
 
 const STATUS_REFRESH_MS = 15_000;
 const CONFIRM_REFRESH_MS = 5_000;
+const ORDERS_REFRESH_MS = 10_000;
+const NEWS_REFRESH_MS = 30_000;
+const IN_KITCHEN: readonly OrderStatus[] = KITCHEN_STATUSES;
 
 interface ApiContextValue {
   baseUrl: string;
@@ -221,6 +229,7 @@ export function useFavourite(restaurant: PublicRestaurantSummary, location: Loca
 }
 
 const CART = ['cart'];
+const NEWS = ['notifications'];
 
 /** The signed-in person's cart. Not loaded for visitors. */
 export function useCart() {
@@ -289,13 +298,14 @@ export function useOrderPlaced() {
   };
 }
 
-/** Looks again by itself while a payment is being confirmed, and when the time to pay runs out. */
+/** Looks again by itself while something can happen to the order without this person. */
 export function useOrder(id: string, isConfirming = false) {
   const { client } = useApi();
   return useQuery({
     queryKey: ['order', id],
     queryFn: ({ signal }) => client.getOrder(id, signal),
     refetchInterval: ({ state: { data } }) => {
+      if (data && IN_KITCHEN.includes(data.status)) return ORDERS_REFRESH_MS;
       if (data?.status !== 'awaiting_payment') return false;
       const { due, attempts } = data.payment;
       if (isConfirming || !due || attempts.some(({ status }) => status === 'authorized')) {
@@ -304,6 +314,57 @@ export function useOrder(id: string, isConfirming = false) {
       return Math.max(CONFIRM_REFRESH_MS, new Date(due.payBy).getTime() - Date.now());
     },
   });
+}
+
+export function useOrders(query: OrderListQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['orders', query],
+    queryFn: ({ signal }) => client.listOrders(query, signal),
+    placeholderData: keepPreviousData,
+    // Orders change without this page doing anything.
+    staleTime: 0,
+  });
+}
+
+/** The queue looks for new orders by itself, also while its window is in the background. */
+export function useRestaurantOrders(query: RestaurantOrderListQuery, enabled = true) {
+  const { client } = useApi();
+  const isQueue = query.stage === 'active';
+  return useQuery({
+    queryKey: ['restaurant-orders', query],
+    queryFn: ({ signal }) => client.listRestaurantOrders(query, signal),
+    placeholderData: keepPreviousData,
+    enabled,
+    staleTime: 0,
+    refetchInterval: isQueue ? ORDERS_REFRESH_MS : false,
+    refetchIntervalInBackground: isQueue,
+  });
+}
+
+/** News for the signed-in person in this app. */
+export function useNotifications() {
+  const { client } = useApi();
+  const signedIn = useAuth().status === 'signed-in';
+  return useQuery({
+    queryKey: NEWS,
+    queryFn: ({ signal }) => client.listNotifications(signal),
+    enabled: signedIn,
+    refetchInterval: NEWS_REFRESH_MS,
+  });
+}
+
+/** Marks news as read, up to the latest that is on screen. */
+export function useReadNotifications() {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return async (list: NotificationList): Promise<void> => {
+    const [latest] = list.items;
+    if (!latest) return;
+    const after = await client.readNotifications(latest.createdAt);
+    await queryClient.cancelQueries({ queryKey: NEWS });
+    queryClient.setQueryData(NEWS, after);
+  };
 }
 
 export function useCoupons() {
@@ -461,11 +522,14 @@ type QueryKey =
   | 'branches'
   | 'cart'
   | 'menu'
+  | 'notifications'
   | 'order'
   | 'public-menu'
   | 'public-restaurant'
   | 'quote'
+  | 'orders'
   | 'restaurant'
+  | 'restaurant-orders'
   | 'restaurants'
   | 'reviews'
   | 'sessions'

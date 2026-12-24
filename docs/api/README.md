@@ -84,7 +84,6 @@ found. Every cart endpoint except `validate` answers with the whole cart at curr
 | `PUT`, `DELETE /addresses/:id`    | Replace or remove one                    |
 | `POST /checkout/quote`            | The full bill for one address            |
 | `POST /checkout`                  | Place the order                          |
-| `GET /orders/:id`                 | One order, as it was when it was placed  |
 
 No request carries a price to charge. `POST /checkout` sends `expectedTotalPaise`, the total the
 customer saw, only so that the API can refuse when its own total differs. It also needs an
@@ -99,6 +98,39 @@ is the order it already made.
 | `PHONE_REQUIRED`                                                                                                    | Ordering needs a verified phone number                                                     |
 | `PRICE_CHANGED`                                                                                                     | Get a new quote and show it                                                                |
 | `CART_EMPTY`, `RESTAURANT_UNAVAILABLE`, `RESTAURANT_CLOSED`, `ITEMS_UNAVAILABLE`, `ORDER_TOO_LARGE`, `OUT_OF_RANGE` | The cart cannot be ordered as it is. Quotes and carts list the same codes under `problems` |
+
+### Orders
+
+A customer's own orders. Anyone else's read as not found.
+
+| Endpoint                   | Purpose                                                              |
+| -------------------------- | -------------------------------------------------------------------- |
+| `GET /orders`              | Your orders, the latest first, by `page` and `pageSize`              |
+| `GET /orders/:id`          | One order: dishes, bill, payment, timeline                           |
+| `GET /orders/:id/timeline` | Only its statuses, with who set each and when                        |
+| `POST /orders/:id/cancel`  | Cancel, until cooking starts                                         |
+| `POST /orders/:id/reorder` | Fill the cart with the same dishes. `replace: true` empties it first |
+
+The owner's own restaurant, with `restaurant:manage`. Orders appear once they are placed.
+
+| Endpoint                             | Purpose                                                               |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `GET /restaurant/orders`, `/:id`     | `stage=active` (the default) or `past`, and optionally one `branchId` |
+| `POST /restaurant/orders/:id/accept` | Needs `prepMinutes`                                                   |
+| `POST /restaurant/orders/:id/reject` | Turn down a new order. Needs a `reason`                               |
+| `POST /restaurant/orders/:id/status` | `preparing`, then `ready`, then `picked_up`                           |
+| `POST /restaurant/orders/:id/cancel` | Stop an accepted order. Needs a `reason`                              |
+
+`GET /notifications` lists the latest 30 for the app you are signed in to. `POST /notifications/read`
+marks everything `until` a moment as read.
+
+| Error                | Meaning                                                                       |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `ORDER_MOVED_ON`     | The order's status does not allow this any more. The message says where it is |
+| `CART_NOT_EMPTY`     | Reordering would empty the cart. Send `replace: true` to agree                |
+| `NOTHING_TO_REORDER` | None of the dishes can be ordered now                                         |
+
+Setting the status an order already has answers with the order and changes nothing.
 
 ### Payments
 

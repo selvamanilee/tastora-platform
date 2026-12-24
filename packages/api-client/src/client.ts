@@ -11,6 +11,16 @@ import {
   type CreateCouponInput,
   currentCartSchema,
   orderSchema,
+  type AcceptOrderInput,
+  notificationListSchema,
+  type OrderListQuery,
+  orderPageSchema,
+  reorderedSchema,
+  type ReorderInput,
+  type RestaurantOrderListQuery,
+  restaurantOrderPageSchema,
+  restaurantOrderSchema,
+  type StopOrderInput,
   quoteResponseSchema,
   adminCuisineListSchema,
   adminCuisineSchema,
@@ -88,6 +98,7 @@ import {
   type VerifyOtpInput,
 } from '@tastora/schemas';
 import {
+  type KitchenStep,
   APP_HEADER,
   type AppName,
   type AuthResult,
@@ -348,6 +359,15 @@ export function createApiClient(baseUrl: string, app: AppName) {
     checkout: (input: CheckoutInput) => save('POST', '/checkout', orderSchema, input),
     getOrder: (id: string, signal?: AbortSignal) =>
       sendAsUser(`/orders/${id}`, { schema: orderSchema, signal }),
+    listOrders: (query: OrderListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/orders${toQuery(query)}`, { schema: orderPageSchema, signal }),
+    cancelOrder: (id: string) => save('POST', `/orders/${id}/cancel`, orderSchema),
+    reorder: (id: string, input: ReorderInput) =>
+      save('POST', `/orders/${id}/reorder`, reorderedSchema, input),
+    listNotifications: (signal?: AbortSignal) =>
+      sendAsUser('/notifications', { schema: notificationListSchema, signal }),
+    readNotifications: (until: string) =>
+      save('POST', '/notifications/read', notificationListSchema, { until }),
     createPayment: (input: CreatePaymentInput) =>
       save('POST', '/payments/create', paymentStartSchema, input),
     verifyPayment: (input: VerifyPaymentInput) =>
@@ -425,6 +445,20 @@ export function createApiClient(baseUrl: string, app: AppName) {
         branchResponseSchema,
         { isAvailable },
       ),
+
+    listRestaurantOrders: (query: RestaurantOrderListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/restaurant/orders${toQuery(query)}`, {
+        schema: restaurantOrderPageSchema,
+        signal,
+      }),
+    acceptOrder: (id: string, input: AcceptOrderInput) =>
+      save('POST', `/restaurant/orders/${id}/accept`, restaurantOrderSchema, input),
+    rejectOrder: (id: string, input: StopOrderInput) =>
+      save('POST', `/restaurant/orders/${id}/reject`, restaurantOrderSchema, input),
+    advanceOrder: (id: string, status: KitchenStep) =>
+      save('POST', `/restaurant/orders/${id}/status`, restaurantOrderSchema, { status }),
+    stopOrder: (id: string, input: StopOrderInput) =>
+      save('POST', `/restaurant/orders/${id}/cancel`, restaurantOrderSchema, input),
 
     getMenu: (signal?: AbortSignal) =>
       sendAsUser('/restaurant/menu', { schema: menuResponseSchema, signal }),

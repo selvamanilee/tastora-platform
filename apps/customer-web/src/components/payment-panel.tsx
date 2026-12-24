@@ -2,22 +2,11 @@
 
 import { useAction, useApi, useInvalidate, useOrderChanged } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
-import type { Order, OrderStatus } from '@tastora/types';
-import { Button, ButtonLink, ProblemNotice, StatusTag, type StatusTone } from '@tastora/ui';
+import type { Order } from '@tastora/types';
+import { Button, ProblemNotice } from '@tastora/ui';
 import type { ReactNode } from 'react';
 import { formatTime } from '@/lib/format';
 import { payWithRazorpay } from '@/lib/razorpay';
-
-const STATUS: Record<OrderStatus, [StatusTone, string]> = {
-  awaiting_payment: ['waiting', 'Waiting for payment'],
-  placed: ['good', 'Order placed'],
-  payment_failed: ['bad', 'Not paid'],
-};
-
-export function OrderStatusTag({ order }: { order: Order }) {
-  const [tone, label] = STATUS[order.status];
-  return <StatusTag tone={tone}>{label}</StatusTag>;
-}
 
 export interface PaymentPanelProps {
   order: Order;
@@ -26,40 +15,12 @@ export interface PaymentPanelProps {
   onConfirming: () => void;
 }
 
-/** What the customer has to do about paying, or has done. */
+/** For an order that is not paid yet. */
 export function PaymentPanel(props: PaymentPanelProps) {
   const { order, isConfirming } = props;
-  const { due, provider, attempts } = order.payment;
+  const { due, attempts } = order.payment;
   const total = formatPaise(order.bill.totalPaise);
 
-  if (order.status === 'placed') {
-    return (
-      <Message>
-        {provider === 'cash'
-          ? `Pay ${total} in cash when your food arrives.`
-          : provider === 'razorpay'
-            ? `You paid ${total} online.`
-            : 'Your coupon covered everything, so there’s nothing to pay.'}{' '}
-        {/* Restaurants get their order queue in the next phase. Until then, say what is true. */}
-        Restaurants can’t receive orders through Tastora yet, so the kitchen hasn’t been told to
-        cook.
-      </Message>
-    );
-  }
-  if (order.status === 'payment_failed') {
-    const isReturning = attempts.some(({ refunds }) => refunds.length > 0);
-    return (
-      <Message>
-        This order wasn’t paid in time, so we cancelled it.{' '}
-        {isReturning
-          ? 'Your payment came too late, and we’re sending it back in full.'
-          : 'If money left your account, it will be returned.'}
-        <ButtonLink href="/" className="mt-5 flex w-fit">
-          Find restaurants
-        </ButtonLink>
-      </Message>
-    );
-  }
   if (isConfirming || attempts.some(({ status }) => status === 'authorized')) {
     return (
       <Message>
@@ -80,7 +41,7 @@ export function PaymentPanel(props: PaymentPanelProps) {
   return <PayNow {...props} due={due} total={total} />;
 }
 
-const Message = ({ children }: { children: ReactNode }) => (
+export const Message = ({ children }: { children: ReactNode }) => (
   <div className="mt-5 max-w-2xl text-lg">{children}</div>
 );
 

@@ -31,7 +31,9 @@ Tables arrive with the phase that uses them.
 | `addresses`                                                     | Where customers want food delivered                                   |
 | `coupons`, `coupon_redemptions`                                 | Coupons, and the orders that used them                                |
 | `charge_settings`                                               | Fees and tax rates. Always exactly one row                            |
-| `orders`, `order_items`, `order_item_addons`                    | Copies of everything as it was ordered. Never updated from the menu   |
+| `orders`, `order_items`, `order_item_addons`                    | Copies of everything as it was ordered. Triggers refuse changes       |
+| `order_status_history`                                          | Every status, who set it and why. Append-only                         |
+| `notifications`                                                 | News for a customer or an owner, written with the change it is about  |
 | `payments`                                                      | How an order is paid: online or cash. At most one paid for each order |
 | `payment_attempts`, `refunds`                                   | Each try at paying online, and the money sent back from it            |
 | `payment_webhook_events`                                        | Ids of Razorpay events already handled                                |

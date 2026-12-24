@@ -80,6 +80,8 @@ export class OrderStatusService {
     });
     const refunds = isStopped(to) ? await this.giveBack(tx, orderId) : [];
 
+    // An order that was answered is not new any more.
+    if (order.status === 'placed') await this.notifications.settle(tx, orderId, 'partner');
     const ownerId = order.branch.restaurant.ownerId;
     // Nobody at the restaurant knows of an order that was never placed.
     const forRestaurant =
