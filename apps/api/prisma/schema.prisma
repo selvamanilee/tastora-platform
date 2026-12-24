@@ -71,6 +71,8 @@ model User {
   sessions   Session[]
   auditLogs  AuditLog[]
   restaurant Restaurant?
+  reviews    Review[]
+  favourites Favourite[]
 
   @@index([createdAt])
   @@map("users")
@@ -207,6 +209,8 @@ model Restaurant {
   branches   RestaurantBranch[]
   categories MenuCategory[]
   items      FoodItem[]
+  reviews    Review[]
+  favourites Favourite[]
 
   @@index([status, submittedAt])
   @@map("restaurants")
@@ -367,4 +371,51 @@ model BranchUnavailableItem {
   @@id([branchId, foodItemId])
   @@index([foodItemId])
   @@map("branch_unavailable_items")
+}
+
+/// One per person and restaurant. Writing again replaces it.
+model Review {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  rating       Int      @db.SmallInt
+  comment      String   @default("")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, userId])
+  @@index([restaurantId, updatedAt])
+  @@index([userId])
+  @@map("reviews")
+}
+
+model Favourite {
+  userId       String   @map("user_id") @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([userId, restaurantId])
+  @@index([restaurantId])
+  @@map("favourites")
+}
+
+/// Areas people can type as their location. Reference data, replaced as a whole by the seed.
+model Place {
+  pincode   String
+  name      String
+  district  String
+  state     String
+  latitude  Float
+  longitude Float
+
+  @@id([pincode, name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([latitude, longitude])
+  @@map("places")
 }

@@ -1,17 +1,26 @@
 'use client';
 
-import type { AdminRestaurantListQuery, UserListQuery } from '@tastora/schemas';
 import {
+  type AdminRestaurantListQuery,
+  type DishSearchQuery,
+  type LocationQuery,
+  MIN_SEARCH_LENGTH,
+  type RestaurantListQuery,
+  type UserListQuery,
+} from '@tastora/schemas';
+import {
+  infiniteQueryOptions,
   keepPreviousData,
   QueryClient,
   QueryClientProvider,
+  useInfiniteQuery,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type { AppName, ServerToClientEvents } from '@tastora/types';
+import type { AppName, Page, PublicRestaurantSummary, ServerToClientEvents } from '@tastora/types';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { AuthProvider } from './auth';
+import { AuthProvider, useAuth } from './auth';
 import { type ApiClient, ApiError, createApiClient } from './client';
 
 const STATUS_REFRESH_MS = 15_000;
@@ -68,6 +77,135 @@ export function useCuisines() {
     queryKey: ['cuisines'],
     queryFn: ({ signal }) => client.listCuisines(signal),
   });
+}
+
+/** Areas matching what has been typed so far. */
+export function usePlaces(search: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['places', search],
+    queryFn: ({ signal }) => client.searchPlaces(search, signal),
+    enabled: search.length >= MIN_SEARCH_LENGTH,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A list that grows with “Show more”. */
+const growing = <T,>(
+  key: unknown[],
+  load: (page: number, signal: AbortSignal) => Promise<Page<T>>,
+) =>
+  infiniteQueryOptions({
+    queryKey: key,
+    queryFn: ({ pageParam, signal }) => load(pageParam, signal),
+    initialPageParam: 1,
+    getNextPageParam: ({ page, pageSize, total }) =>
+      page * pageSize < total ? page + 1 : undefined,
+  });
+
+export function useRestaurants(query: Omit<RestaurantListQuery, 'page'>, enabled = true) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    ...growing(['restaurants', query], (page, signal) =>
+      client.listRestaurants({ ...query, page }, signal),
+    ),
+    enabled,
+  });
+}
+
+export function useDishes(query: Omit<DishSearchQuery, 'page'>, enabled = true) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    ...growing(['dishes', query], (page, signal) =>
+      client.searchDishes({ ...query, page }, signal),
+    ),
+    enabled,
+  });
+}
+
+export function useSuggestions(search: string, location: LocationQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['suggestions', search, location],
+    queryFn: ({ signal }) => client.suggest({ ...location, search }, signal),
+    enabled: search.length >= MIN_SEARCH_LENGTH,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function usePublicRestaurant(slug: string, location: LocationQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['public-restaurant', slug, location],
+    queryFn: ({ signal }) => client.getPublicRestaurant(slug, location, signal),
+    // Changing the location keeps the page in place.
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function usePublicMenu(restaurantId: string, branchId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['public-menu', restaurantId, branchId],
+    queryFn: ({ signal }) => client.getPublicMenu(restaurantId, branchId, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useReviews(restaurantId: string) {
+  const { client } = useApi();
+  return useInfiniteQuery(
+    growing(['reviews', restaurantId, 'all'], (page, signal) =>
+      client.listReviews(restaurantId, { page, pageSize: 10 }, signal),
+    ),
+  );
+}
+
+/** The signed-in person's review. Not loaded for visitors. */
+export function useOwnReview(restaurantId: string) {
+  const { client } = useApi();
+  const signedIn = useAuth().status === 'signed-in';
+  return useQuery({
+    queryKey: ['reviews', restaurantId, 'own'],
+    queryFn: ({ signal }) => client.getOwnReview(restaurantId, signal),
+    enabled: signedIn,
+  });
+}
+
+/** The signed-in person's favourites. Not loaded for visitors. */
+export function useFavourites(location: LocationQuery) {
+  const { client } = useApi();
+  const signedIn = useAuth().status === 'signed-in';
+  return useQuery({
+    queryKey: ['favourites', location],
+    queryFn: ({ signal }) => client.listFavourites(location, signal),
+    enabled: signedIn,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Whether a restaurant is a favourite, and a way to change that which shows at once. */
+export function useFavourite(restaurant: PublicRestaurantSummary, location: LocationQuery) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  const { data } = useFavourites(location);
+  const isFavourite = data?.some(({ id }) => id === restaurant.id) ?? false;
+
+  async function toggle(): Promise<void> {
+    const key = ['favourites'];
+    await queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueriesData<PublicRestaurantSummary[]>({ queryKey: key }, (list) =>
+      isFavourite ? list?.filter(({ id }) => id !== restaurant.id) : [restaurant, ...(list ?? [])],
+    );
+    try {
+      await client.setFavourite(restaurant.id, !isFavourite);
+    } finally {
+      // Also puts things back when the change failed.
+      await queryClient.invalidateQueries({ queryKey: key });
+    }
+  }
+
+  return { isFavourite, isKnown: data !== undefined, toggle };
 }
 
 export function usePlatformStatus() {
@@ -149,7 +287,10 @@ type QueryKey =
   | 'admin-restaurants'
   | 'branches'
   | 'menu'
+  | 'public-restaurant'
   | 'restaurant'
+  | 'restaurants'
+  | 'reviews'
   | 'sessions'
   | 'users';
 
@@ -204,4 +345,4 @@ export function useLiveConnection(): LiveConnectionState {
   return state;
 }
 
-export { useAuth } from './auth';
+export { useAuth };

@@ -132,29 +132,6 @@ export interface UploadTicket {
   url: string;
 }
 
-export interface PublicRestaurantSummary {
-  id: string;
-  name: string;
-  slug: string;
-  description: string;
-  coverImageId: string | null;
-  cuisines: Cuisine[];
-}
-
-export interface PublicBranch extends BranchAddress {
-  id: string;
-  hours: OpeningInterval[];
-  holidays: string[];
-  /** Within its hours and accepting orders right now. */
-  isOpen: boolean;
-}
-
-export interface PublicRestaurant extends PublicRestaurantSummary {
-  /** Must be shown wherever the restaurant's food is sold. */
-  fssaiNumber: string;
-  branches: PublicBranch[];
-}
-
 export interface AdminRestaurantSummary {
   id: string;
   name: string;

@@ -14,24 +14,40 @@ import {
   createUploadSchema,
   cuisineListSchema,
   currentUserSchema,
+  dishPageSchema,
+  type DishSearchQuery,
   documentLinkSchema,
+  type LocationQuery,
   type LoginInput,
   type MenuCategoryInput,
   menuCategoryResponseSchema,
   type MenuItemInput,
   menuItemResponseSchema,
   menuResponseSchema,
+  type NearestPlaceQuery,
   otpSentSchema,
   ownRestaurantSchema,
+  ownReviewSchema,
+  placeListSchema,
+  placeSchema,
   platformStatusSchema,
+  publicRestaurantListSchema,
+  publicRestaurantPageSchema,
+  publicRestaurantSchema,
   type ReasonInput,
   type RegisterInput,
+  type RestaurantListQuery,
   type ReviewDocumentInput,
+  type ReviewInput,
+  type ReviewPageQuery,
+  reviewPageSchema,
   type SendOtpInput,
   sessionListSchema,
   type SetHolidaysInput,
   type SetHoursInput,
   type SetRolesInput,
+  type SuggestionsQuery,
+  suggestionsSchema,
   type UpdateBranchInput,
   type UpdateCuisineInput,
   type UpdateMenuItemInput,
@@ -88,6 +104,15 @@ interface RequestOptions<T> {
 }
 
 const nothing = z.undefined();
+
+/** `?a=1&b=2`, without the values that are undefined or empty. */
+function toQuery(values: Record<string, string | number | boolean | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(values)) {
+    if (value !== undefined && value !== '') params.set(name, `${value}`);
+  }
+  return params.size ? `?${params}` : '';
+}
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
@@ -234,6 +259,43 @@ export function createApiClient(baseUrl: string, app: AppName) {
     listCuisines: (signal?: AbortSignal) =>
       send('/cuisines', { schema: cuisineListSchema, signal }),
 
+    searchPlaces: (search: string, signal?: AbortSignal) =>
+      send(`/places${toQuery({ search })}`, { schema: placeListSchema, signal }),
+    nearestPlace: (point: NearestPlaceQuery, signal?: AbortSignal) =>
+      send(`/places/nearest${toQuery({ ...point })}`, { schema: placeSchema, signal }),
+    listRestaurants: (query: RestaurantListQuery, signal?: AbortSignal) =>
+      send(`/restaurants${toQuery(query)}`, { schema: publicRestaurantPageSchema, signal }),
+    getPublicRestaurant: (idOrSlug: string, location: LocationQuery, signal?: AbortSignal) =>
+      send(`/restaurants/${encodeURIComponent(idOrSlug)}${toQuery(location)}`, {
+        schema: publicRestaurantSchema,
+        signal,
+      }),
+    getPublicMenu: (id: string, branchId: string, signal?: AbortSignal) =>
+      send(`/restaurants/${id}/menu${toQuery({ branchId })}`, {
+        schema: menuResponseSchema,
+        signal,
+      }),
+    searchDishes: (query: DishSearchQuery, signal?: AbortSignal) =>
+      send(`/search/dishes${toQuery(query)}`, { schema: dishPageSchema, signal }),
+    suggest: (query: SuggestionsQuery, signal?: AbortSignal) =>
+      send(`/search/suggestions${toQuery(query)}`, { schema: suggestionsSchema, signal }),
+    listReviews: (restaurantId: string, query: ReviewPageQuery, signal?: AbortSignal) =>
+      send(`/restaurants/${restaurantId}/reviews${toQuery(query)}`, {
+        schema: reviewPageSchema,
+        signal,
+      }),
+
+    getOwnReview: (restaurantId: string, signal?: AbortSignal) =>
+      sendAsUser(`/restaurants/${restaurantId}/my-review`, { schema: ownReviewSchema, signal }),
+    saveReview: (restaurantId: string, input: ReviewInput) =>
+      save('PUT', `/restaurants/${restaurantId}/my-review`, ownReviewSchema, input),
+    removeReview: (restaurantId: string) =>
+      save('DELETE', `/restaurants/${restaurantId}/my-review`, nothing),
+    listFavourites: (location: LocationQuery, signal?: AbortSignal) =>
+      sendAsUser(`/favourites${toQuery(location)}`, { schema: publicRestaurantListSchema, signal }),
+    setFavourite: (restaurantId: string, isFavourite: boolean) =>
+      save(isFavourite ? 'PUT' : 'DELETE', `/favourites/${restaurantId}`, nothing),
+
     register: (input: RegisterInput) => signInWith('/auth/register', input),
     login: (input: LoginInput) => signInWith('/auth/login', input),
     verifyOtp: (input: VerifyOtpInput) => signInWith('/auth/verify-otp', input),
@@ -259,11 +321,8 @@ export function createApiClient(baseUrl: string, app: AppName) {
     endSession: (id: string) =>
       sendAsUser(`/auth/sessions/${id}`, { method: 'DELETE', schema: nothing }),
 
-    listUsers: ({ search, page, pageSize }: UserListQuery, signal?: AbortSignal) =>
-      sendAsUser(
-        `/admin/users?${new URLSearchParams({ search, page: `${page}`, pageSize: `${pageSize}` })}`,
-        { schema: userPageSchema, signal },
-      ),
+    listUsers: (query: UserListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/admin/users${toQuery(query)}`, { schema: userPageSchema, signal }),
     setUserRoles: (id: string, input: SetRolesInput) =>
       sendAsUser(`/admin/users/${id}/roles`, {
         method: 'PUT',
@@ -329,15 +388,11 @@ export function createApiClient(baseUrl: string, app: AppName) {
     removeMenuItemImage: (id: string) =>
       save('DELETE', `/restaurant/menu-items/${id}/image`, menuItemResponseSchema),
 
-    listAdminRestaurants: (query: AdminRestaurantListQuery, signal?: AbortSignal) => {
-      const { status, search, page, pageSize } = query;
-      const params = new URLSearchParams({ search, page: `${page}`, pageSize: `${pageSize}` });
-      if (status) params.set('status', status);
-      return sendAsUser(`/admin/restaurants?${params}`, {
+    listAdminRestaurants: (query: AdminRestaurantListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/admin/restaurants${toQuery(query)}`, {
         schema: adminRestaurantPageSchema,
         signal,
-      });
-    },
+      }),
     getAdminRestaurant: (id: string, signal?: AbortSignal) =>
       sendAsUser(`/admin/restaurants/${id}`, { schema: adminRestaurantSchema, signal }),
     approveRestaurant: (id: string) =>

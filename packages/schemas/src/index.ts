@@ -3,3 +3,4 @@ export * from './platform';
 export * from './money';
 export * from './opening-hours';
 export * from './restaurant';
+export * from './discovery';

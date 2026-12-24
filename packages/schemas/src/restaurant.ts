@@ -10,8 +10,6 @@ import {
   type MenuItem,
   type OwnRestaurant,
   type Page,
-  type PublicRestaurant,
-  type PublicRestaurantSummary,
   RESTAURANT_STATUSES,
   SETUP_STEPS,
   UPLOAD_KINDS,
@@ -20,13 +18,9 @@ import {
 } from '@tastora/types';
 import { z } from 'zod';
 import { phoneSchema } from './auth';
+import { nullableText, optionalText, pageOf, text } from './fields';
 import { hoursOverlap } from './opening-hours';
 import { cuisineSchema } from './platform';
-
-const text = (max: number, required: string) =>
-  z.string().trim().min(1, required).max(max, `Use ${max} characters or fewer.`);
-const optionalText = (max: number) =>
-  z.string().trim().max(max, `Use ${max} characters or fewer.`).default('');
 
 // --- Restaurant ---
 
@@ -217,10 +211,6 @@ export const updateCuisineSchema = z
   })
   .partial();
 
-export const publicRestaurantListQuerySchema = z.strictObject({
-  page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(20),
-});
 export const publicMenuQuerySchema = z.strictObject({ branchId: z.uuid().optional() });
 
 export type CreateRestaurantInput = z.output<typeof createRestaurantSchema>;
@@ -241,19 +231,9 @@ export type ReviewDocumentInput = z.output<typeof reviewDocumentSchema>;
 export type AdminRestaurantListQuery = z.output<typeof adminRestaurantListQuerySchema>;
 export type CreateCuisineInput = z.output<typeof createCuisineSchema>;
 export type UpdateCuisineInput = z.output<typeof updateCuisineSchema>;
-export type PublicRestaurantListQuery = z.output<typeof publicRestaurantListQuerySchema>;
 export type PublicMenuQuery = z.output<typeof publicMenuQuerySchema>;
 
 // --- Responses ---
-
-const nullableText = z.string().nullable();
-const pageOf = <T extends z.ZodType>(item: T) =>
-  z.object({
-    items: z.array(item),
-    page: z.number(),
-    pageSize: z.number(),
-    total: z.number(),
-  });
 
 export const ownRestaurantSchema = z.object({
   id: z.uuid(),
@@ -279,7 +259,7 @@ export const ownRestaurantSchema = z.object({
   missing: z.array(z.enum(SETUP_STEPS)),
 }) satisfies z.ZodType<OwnRestaurant>;
 
-const branchAddressFields = {
+export const branchAddressFields = {
   id: z.uuid(),
   name: z.string(),
   phone: z.string(),
@@ -327,22 +307,6 @@ export const uploadTicketSchema = z.object({
   uploadId: z.uuid(),
   url: z.url(),
 }) satisfies z.ZodType<UploadTicket>;
-
-const publicSummarySchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  slug: z.string(),
-  description: z.string(),
-  coverImageId: nullableText,
-  cuisines: z.array(cuisineSchema),
-}) satisfies z.ZodType<PublicRestaurantSummary>;
-export const publicRestaurantPageSchema = pageOf(publicSummarySchema) satisfies z.ZodType<
-  Page<PublicRestaurantSummary>
->;
-export const publicRestaurantSchema = publicSummarySchema.extend({
-  fssaiNumber: z.string(),
-  branches: z.array(z.object({ ...branchAddressFields, isOpen: z.boolean() })),
-}) satisfies z.ZodType<PublicRestaurant>;
 
 export const adminRestaurantPageSchema = pageOf(
   z.object({

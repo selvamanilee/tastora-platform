@@ -6,24 +6,16 @@ import { BranchesService } from './branches.service';
 import { MenuService } from './menu.service';
 import { OnboardingController, OwnerController } from './owner.controller';
 import { ProfileService } from './profile.service';
-import { PublicRestaurantsController } from './public.controller';
-import { PublicRestaurantsService } from './public.service';
 import { RestaurantAccessService } from './restaurant-access.service';
 
 @Module({
   imports: [StorageModule],
-  controllers: [
-    OnboardingController,
-    OwnerController,
-    PublicRestaurantsController,
-    AdminRestaurantsController,
-  ],
+  controllers: [OnboardingController, OwnerController, AdminRestaurantsController],
   providers: [
     RestaurantAccessService,
     ProfileService,
     BranchesService,
     MenuService,
-    PublicRestaurantsService,
     AdminRestaurantsService,
   ],
 })

@@ -15,7 +15,7 @@ RUN pnpm --filter api deploy --legacy --prod /out
 FROM build AS migrate
 WORKDIR /repo/apps/api
 USER node
-CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node_modules/.bin/prisma db execute --file ../../infrastructure/database/seeds/cuisines.sql && node dist/cli/setup-storage.js"]
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node_modules/.bin/prisma db execute --file ../../infrastructure/database/seeds/cuisines.sql && node_modules/.bin/prisma db execute --file ../../infrastructure/database/seeds/places.sql && node dist/cli/setup-storage.js"]
 
 FROM docker.io/library/node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production

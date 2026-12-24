@@ -567,14 +567,21 @@ describe('restaurants', () => {
       const shown = await get();
       expect(shown.branches).toMatchObject([{ isOpen: true }]);
       expect(Object.keys(shown).sort()).toEqual([
+        'branchId',
         'branches',
         'coverImageId',
         'cuisines',
+        'delivers',
         'description',
+        'distanceMeters',
         'fssaiNumber',
         'id',
+        'isOpen',
+        'isPureVeg',
         'name',
+        'rating',
         'slug',
+        'typicalPricePaise',
       ]);
       await partner
         .send('patch', `/restaurant/branches/${branch.id}`, { isAcceptingOrders: false })
