@@ -3,11 +3,14 @@ import type { AdminPaymentListQuery, AdminRefundListQuery } from '@tastora/schem
 import type { AdminPayment, AdminPaymentSummary, AdminRefund, Page } from '@tastora/types';
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
+import { refundable } from '../ordering/refundable';
 import { attemptParts, toAttempt } from '../ordering/order-views.service';
 import { notFound } from '../restaurants/restaurant-access.service';
-import { refundable } from './refunds.service';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** An order number, however it was copied. */
+const NUMBER = /^\d{4} ?\d{4}$/;
 
 const refundParts = {
   requestedBy: { select: { name: true } },
@@ -34,6 +37,7 @@ export class AdminPaymentsService {
       ...(search && {
         OR: [
           ...(UUID.test(search) ? [{ orderId: search }, { id: search }] : []),
+          ...(NUMBER.test(search) ? [{ order: { number: Number(search.replace(' ', '')) } }] : []),
           { providerOrderId: search },
           { attempts: { some: { providerPaymentId: search } } },
           { order: { restaurantName: contains } },
@@ -59,6 +63,7 @@ export class AdminPaymentsService {
       items: rows.map(({ order, attempts, ...row }) => ({
         id: row.id,
         orderId: row.orderId,
+        orderNumber: order.number,
         restaurantName: order.restaurantName,
         customerName: order.customer.name,
         provider: row.provider,
@@ -93,6 +98,7 @@ export class AdminPaymentsService {
     return {
       id: row.id,
       orderId: row.orderId,
+      orderNumber: order.number,
       restaurantName: order.restaurantName,
       customerName: order.customer.name,
       customerContact: order.customer.email ?? order.contactPhone,

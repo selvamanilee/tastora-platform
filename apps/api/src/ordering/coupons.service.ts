@@ -8,11 +8,12 @@ import { PrismaService } from '../database/prisma.service';
 import type { Coupon as CouponRow, Prisma } from '../generated/prisma/client';
 import { notFound } from '../restaurants/restaurant-access.service';
 import type { CouponUse } from './coupon-rules';
+import { STOPPED_STATUSES } from './order-moves';
 
 type Tx = Prisma.TransactionClient;
 
-/** Orders that count towards a coupon's limits. One that was not paid in time gives its use back. */
-const counted = { status: { not: 'payment_failed' } } satisfies Prisma.OrderWhereInput;
+/** Orders that count towards a coupon's limits. One that was stopped gives its use back. */
+const counted = { status: { notIn: [...STOPPED_STATUSES] } } satisfies Prisma.OrderWhereInput;
 
 @Injectable()
 export class CouponsService {

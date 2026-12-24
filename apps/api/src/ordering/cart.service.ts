@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { type AddCartItemInput, MAX_LINE_QUANTITY } from '@tastora/schemas';
-import type { CurrentCart, OrderProblem } from '@tastora/types';
+import type { CurrentCart, OrderProblem, Reordered } from '@tastora/types';
 import { ApiException } from '../common/api-exception';
 import { PrismaService } from '../database/prisma.service';
 import { discoverable } from '../discovery/service-area';
@@ -14,6 +14,8 @@ import { CouponsService } from './coupons.service';
 type Tx = Prisma.TransactionClient;
 
 const MAX_LINES = 50;
+
+type PastOrder = Prisma.OrderGetPayload<{ include: { items: { include: { addons: true } } } }>;
 
 const conflict = (code: string, message: string) =>
   new ApiException(HttpStatus.CONFLICT, code, message);
@@ -90,6 +92,74 @@ export class CartService {
         });
       }
       return this.view(await this.load(tx, userId));
+    });
+  }
+
+  /**
+   * Fills the cart with what was ordered before, at today's prices. Dishes are found by id, and
+   * their options by name. What is not on the menu any more is named in `missing`.
+   */
+  async refill(userId: string, order: PastOrder, replace: boolean): Promise<Reordered> {
+    const { branchId, items } = order;
+    return this.prisma.$transaction(async (tx) => {
+      const branch = await tx.restaurantBranch.findFirst({
+        where: { id: branchId, deletedAt: null, restaurant: discoverable },
+        select: { restaurantId: true },
+      });
+      if (!branch) {
+        throw conflict('RESTAURANT_UNAVAILABLE', 'This restaurant isn’t on Tastora any more.');
+      }
+      await tx.cart.createMany({ data: { userId, branchId }, skipDuplicates: true });
+      const cart = await this.lock(tx, userId);
+      if (!cart) throw notFound('Cart');
+      if (cart.items.length > 0 && !replace) {
+        throw conflict('CART_NOT_EMPTY', 'Your cart already has food in it.');
+      }
+
+      const menu = await tx.foodItem.findMany({
+        where: {
+          id: { in: items.map(({ foodItemId }) => foodItemId) },
+          restaurantId: branch.restaurantId,
+          deletedAt: null,
+          isAvailable: true,
+          unavailableAt: { none: { branchId } },
+        },
+        include: itemParts,
+      });
+      const missing = new Set<string>();
+      const lines: {
+        foodItemId: string;
+        variantId: string | null;
+        addonIds: string[];
+        quantity: number;
+      }[] = [];
+      for (const { foodItemId, name, variantName, addons, quantity } of items) {
+        const dish = menu.find(({ id }) => id === foodItemId);
+        const variant = dish?.variants.find((option) => option.name === variantName);
+        const addonIds = addons.map(
+          (addon) => dish?.addons.find((a) => a.name === addon.name && a.isAvailable)?.id,
+        );
+        const variantFits = dish?.variants.length ? variant : variantName === null;
+        if (!dish || !variantFits || !addonIds.every((id) => id !== undefined)) missing.add(name);
+        else lines.push({ foodItemId, variantId: variant?.id ?? null, addonIds, quantity });
+      }
+      if (lines.length === 0) {
+        throw conflict('NOTHING_TO_REORDER', 'None of these dishes can be ordered right now.');
+      }
+
+      await this.empty(tx, cart.id);
+      await tx.cart.update({ where: { id: cart.id }, data: { branchId } });
+      for (const { addonIds, ...line } of lines) {
+        await tx.cartItem.create({
+          data: {
+            ...line,
+            cartId: cart.id,
+            addons: { create: addonIds.map((addonId) => ({ addonId })) },
+          },
+        });
+      }
+      const { cart: filled } = this.view(await this.load(tx, userId));
+      return { cart: filled!, missing: [...missing] };
     });
   }
 

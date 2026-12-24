@@ -6,3 +6,4 @@ export * from './restaurant';
 export * from './discovery';
 export * from './ordering';
 export * from './payments';
+export * from './orders';

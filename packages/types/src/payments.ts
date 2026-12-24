@@ -20,7 +20,7 @@ export const REFUND_STATUSES = ['pending', 'processing', 'failed', 'processed'] 
 export type RefundStatus = (typeof REFUND_STATUSES)[number];
 
 /** `not_needed`: the money came after the order lapsed or was paid another way. */
-export const REFUND_REASONS = ['not_needed', 'staff', 'provider'] as const;
+export const REFUND_REASONS = ['not_needed', 'staff', 'order_stopped', 'provider'] as const;
 export type RefundReason = (typeof REFUND_REASONS)[number];
 
 /** One try at paying online. No card, account or UPI details are kept. */
@@ -84,6 +84,7 @@ export interface PaymentSettings {
 export interface AdminPaymentSummary {
   id: string;
   orderId: string;
+  orderNumber: number;
   restaurantName: string;
   customerName: string | null;
   provider: PaymentProvider;
@@ -113,6 +114,7 @@ export interface AdminRefund {
 export interface AdminPayment {
   id: string;
   orderId: string;
+  orderNumber: number;
   restaurantName: string;
   customerName: string | null;
   customerContact: string | null;

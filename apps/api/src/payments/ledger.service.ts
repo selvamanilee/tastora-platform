@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { AttemptStatus, PaymentProvider, RefundStatus } from '@tastora/types';
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
+import { lockOrder, OrderStatusService } from '../ordering/order-status.service';
 import type { GatewayPayment, GatewayRefund } from './gateway-entities';
 
 type Tx = Prisma.TransactionClient;
@@ -25,23 +26,20 @@ export type Recorded =
   /** `refundId` is a refund that has to be sent. */
   | { kind: 'recorded'; changed: boolean; amountPaise: number; refundId?: string };
 
-/** Everything that changes payments does so while holding the row of their order. */
-export const lockOrder = (tx: Tx, orderId: string) =>
-  tx.$queryRaw`SELECT 1 FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`;
-
-/** Marks an order as placed, and gives up its other ways of paying. Needs the order's lock. */
-export async function placeOrder(tx: Tx, orderId: string, provider: PaymentProvider) {
-  await tx.order.update({ where: { id: orderId }, data: { status: 'placed' } });
-  await tx.payment.updateMany({
+/** Gives up an order's other ways of paying. Needs the order's lock. */
+export const keepOnly = (tx: Tx, orderId: string, provider: PaymentProvider) =>
+  tx.payment.updateMany({
     where: { orderId, provider: { not: provider } },
     data: { status: 'cancelled' },
   });
-}
 
 /** Writes down what Razorpay says. However often it says the same thing, it counts once. */
 @Injectable()
 export class LedgerService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: OrderStatusService,
+  ) {}
 
   async recordPayment(news: GatewayPayment): Promise<Recorded> {
     if (!news.orderId || news.amountPaise === 0) return { kind: 'unknown' };
@@ -109,7 +107,8 @@ export class LedgerService {
         where: { id: paymentId },
         data: { status: 'paid', paidAt: new Date() },
       });
-      await placeOrder(tx, payment.orderId, payment.provider);
+      await keepOnly(tx, payment.orderId, payment.provider);
+      await this.orders.move(tx, { orderId: payment.orderId, to: 'placed', actor: 'system' });
       return undefined;
     }
     if (left <= 0) return undefined;

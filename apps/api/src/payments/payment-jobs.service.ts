@@ -1,21 +1,15 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { RedisService } from '../cache/redis.service';
+import { MinuteJobs } from '../common/minute-jobs';
 import { ENV, type Env } from '../config/config.module';
 import { PrismaService } from '../database/prisma.service';
+import { lockOrder, OrderStatusService } from '../ordering/order-status.service';
 import { LAPSE_AFTER_MS } from '../ordering/payment-window';
 import { GatewaySyncService } from './gateway-sync.service';
-import { lockOrder } from './ledger.service';
 import { GatewayRefusal, PaymentGateway } from './payment-gateway';
 import { dayInIndia, ReconciliationService } from './reconciliation.service';
 import { RefundsService } from './refunds.service';
 
-const EVERY_MS = 60_000;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 /** For each kind of work, in one round. */
@@ -25,65 +19,29 @@ const RECONCILE_FROM_HOUR = 3;
 
 const ago = (ms: number) => new Date(Date.now() - ms);
 
-/**
- * Finishes what a lost webhook, a crash or an outage left open. It runs inside the API, not the
- * worker, because it needs the same payment code and database. Every step is safe to run twice, so
- * the lock only saves work when there are several APIs.
- */
+/** Finishes what a lost webhook, a crash or an outage left open. */
 @Injectable()
-export class PaymentJobsService implements OnApplicationBootstrap, OnModuleDestroy {
-  private readonly logger = new Logger(PaymentJobsService.name);
-  private timer?: NodeJS.Timeout;
-  private running?: Promise<void>;
-
+export class PaymentJobsService extends MinuteJobs {
   constructor(
-    @Inject(ENV) private readonly env: Env,
+    @Inject(ENV) env: Env,
+    redis: RedisService,
     private readonly prisma: PrismaService,
-    private readonly redis: RedisService,
     private readonly gateway: PaymentGateway,
     private readonly sync: GatewaySyncService,
     private readonly refunds: RefundsService,
     private readonly reconciliation: ReconciliationService,
-  ) {}
-
-  onApplicationBootstrap(): void {
-    // Tests call run() when they need it.
-    if (this.env.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => {
-      this.running ??= this.tick().finally(() => {
-        this.running = undefined;
-      });
-    }, EVERY_MS);
+    private readonly orders: OrderStatusService,
+  ) {
+    super('payments', { env, redis });
   }
 
-  async onModuleDestroy(): Promise<void> {
-    clearInterval(this.timer);
-    await this.running;
-  }
-
-  private async tick(): Promise<void> {
-    try {
-      const isMine = await this.redis.set('payments:jobs', '1', 'PX', EVERY_MS - 5_000, 'NX');
-      if (isMine) await this.run();
-    } catch (error) {
-      this.logger.error(`Payment jobs did not start: ${error}`);
-    }
-  }
-
-  async run(): Promise<void> {
-    const steps = {
-      'unpaid orders': () => this.settleUnpaid(),
-      'refunds to send': () => this.sendRefunds(),
-      'refunds under way': () => this.checkRefunds(),
-      reconciliation: () => this.reconcileYesterday(),
+  protected steps() {
+    return {
+      'Unpaid orders': () => this.settleUnpaid(),
+      'Refunds to send': () => this.sendRefunds(),
+      'Refunds under way': () => this.checkRefunds(),
+      Reconciliation: () => this.reconcileYesterday(),
     };
-    for (const [name, step] of Object.entries(steps)) {
-      try {
-        await step();
-      } catch (error) {
-        this.logger.error(`Payment jobs, ${name}: ${error}`);
-      }
-    }
   }
 
   /** Asks Razorpay about orders that wait for payment, and lets go of those whose time is up. */
@@ -132,13 +90,9 @@ export class PaymentJobsService implements OnApplicationBootstrap, OnModuleDestr
   private async lapse(id: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await lockOrder(tx, id);
-      const { count } = await tx.order.updateMany({
-        where: { id, status: 'awaiting_payment' },
-        data: { status: 'payment_failed' },
-      });
-      if (count) {
-        await tx.payment.updateMany({ where: { orderId: id }, data: { status: 'cancelled' } });
-      }
+      const { status } = await tx.order.findUniqueOrThrow({ where: { id } });
+      if (status !== 'awaiting_payment') return;
+      await this.orders.move(tx, { orderId: id, to: 'payment_failed', actor: 'system' });
     });
   }
 

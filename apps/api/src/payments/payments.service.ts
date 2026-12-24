@@ -6,12 +6,14 @@ import { ApiException } from '../common/api-exception';
 import { isUniqueViolation } from '../database/errors';
 import { PrismaService } from '../database/prisma.service';
 import type { Order as OrderRow, Prisma } from '../generated/prisma/client';
+import { isStopped } from '../ordering/order-moves';
+import { lockOrder, OrderStatusService } from '../ordering/order-status.service';
 import { attemptParts, OrderViewsService, toAttempt } from '../ordering/order-views.service';
 import { PaymentMethodsService } from '../ordering/payment-methods.service';
 import { payBy } from '../ordering/payment-window';
 import { notFound } from '../restaurants/restaurant-access.service';
 import { GatewaySyncService } from './gateway-sync.service';
-import { lockOrder, placeOrder } from './ledger.service';
+import { keepOnly } from './ledger.service';
 import { PaymentGateway, paymentsUnavailable } from './payment-gateway';
 
 const conflict = (code: string, message: string) =>
@@ -28,6 +30,7 @@ export class PaymentsService {
     private readonly sync: GatewaySyncService,
     private readonly methods: PaymentMethodsService,
     private readonly views: OrderViewsService,
+    private readonly orders: OrderStatusService,
   ) {}
 
   /** Can be repeated: an order that is already placed is simply returned. */
@@ -46,11 +49,13 @@ export class PaymentsService {
         .catch((error: unknown) => this.logger.warn(`Order ${orderId} not checked: ${error}`));
     }
     const checkout =
-      provider === 'cash' ? await this.payInCash(orderId) : await this.payOnline(user, orderId);
+      provider === 'cash'
+        ? await this.payInCash(user.id, orderId)
+        : await this.payOnline(user, orderId);
     return { order: await this.views.get(user.id, orderId), checkout };
   }
 
-  private async payInCash(orderId: string): Promise<null> {
+  private async payInCash(userId: string, orderId: string): Promise<null> {
     return this.prisma.$transaction(async (tx) => {
       const order = await this.lockPayable(tx, orderId);
       if (!order) return null;
@@ -59,7 +64,8 @@ export class PaymentsService {
       await tx.payment.create({
         data: { orderId, provider: 'cash', amountPaise: order.totalPaise },
       });
-      await placeOrder(tx, orderId, 'cash');
+      await keepOnly(tx, orderId, 'cash');
+      await this.orders.move(tx, { orderId, to: 'placed', actor: 'customer', actorId: userId });
       return null;
     });
   }
@@ -109,8 +115,11 @@ export class PaymentsService {
   private async lockPayable(tx: Prisma.TransactionClient, id: string): Promise<OrderRow | null> {
     await lockOrder(tx, id);
     const order = await tx.order.findUniqueOrThrow({ where: { id } });
-    if (order.status === 'placed') return null;
-    if (order.status === 'payment_failed' || payBy(order.createdAt) <= new Date()) {
+    if (order.status === 'cancelled') {
+      throw conflict('ORDER_LAPSED', 'This order was cancelled. Please order again.');
+    }
+    if (order.status !== 'awaiting_payment' && !isStopped(order.status)) return null;
+    if (order.status !== 'awaiting_payment' || payBy(order.createdAt) <= new Date()) {
       throw conflict(
         'ORDER_LAPSED',
         'The time to pay for this order has passed. Please order again.',

@@ -31,5 +31,6 @@ import { WebhookService } from './webhook.service';
     PaymentJobsService,
     AdminPaymentsService,
   ],
+  exports: [RefundsService],
 })
 export class PaymentsModule {}

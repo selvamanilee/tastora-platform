@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import type { FakeEvent, FakePayment } from '@tastora/fake-razorpay';
+import type { FakeEvent } from '@tastora/fake-razorpay';
 import type { AdminPayment, Order, PaymentStart, Reconciliation } from '@tastora/types';
 import request from 'supertest';
 import { PaymentJobsService } from '../src/payments/payment-jobs.service';
 import { dayInIndia } from '../src/payments/reconciliation.service';
-import { CHARGES, errorCode, orderingTools } from './ordering-support';
+import { CHARGES, errorCode, eventually, orderingTools } from './ordering-support';
 import { startApp, type TestApp } from './support';
 
 let t: TestApp;
 const tools = orderingTools(() => t);
+const { buyer } = tools;
 
 beforeAll(async () => {
   t = await startApp();
@@ -23,45 +24,6 @@ afterAll(() => t.close());
 const MINUTE = 60_000;
 const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
 
-/** A customer with one order that waits for payment. */
-async function buyer(place?: Awaited<ReturnType<typeof tools.kitchen>>) {
-  const { naan } = place ?? (await tools.kitchen());
-  const person = await tools.customer();
-  await person.add(naan).expect(201);
-  const address = await person.address();
-  const { bill } = await person.quote(address);
-  const { body } = await person.order(address, bill!.totalPaise).expect(201);
-  const order = body as Order;
-  const { send } = person;
-  return {
-    ...person,
-    /** Orders what is in the cart now. */
-    placeOrder: person.order,
-    order,
-    totalPaise: order.bill.totalPaise,
-    pay: (provider: 'razorpay' | 'cash') =>
-      send('post', '/payments/create', { orderId: order.id, provider }),
-    /** Opens the online checkout, and returns Razorpay's id for the order. */
-    startOnline: async (): Promise<string> => {
-      const response = await send('post', '/payments/create', {
-        orderId: order.id,
-        provider: 'razorpay',
-      }).expect(200);
-      return (response.body as PaymentStart).checkout!.providerOrderId;
-    },
-    verify: (payment: FakePayment, changes: object = {}) => {
-      const signed = t.razorpay.signCheckout(payment);
-      return send('post', '/payments/verify', {
-        providerOrderId: signed.razorpay_order_id,
-        providerPaymentId: signed.razorpay_payment_id,
-        signature: signed.razorpay_signature,
-        ...changes,
-      });
-    },
-    read: async (): Promise<Order> => (await send('get', `/orders/${order.id}`).expect(200)).body,
-  };
-}
-
 const deliver = ({ headers, body }: FakeEvent, changes: Record<string, string> = {}) =>
   request(t.app.getHttpServer())
     .post('/api/v1/payments/webhook/razorpay')
@@ -69,16 +31,6 @@ const deliver = ({ headers, body }: FakeEvent, changes: Record<string, string> =
     .send(body);
 
 const jobs = () => t.app.get(PaymentJobsService).run();
-
-/** Waits for what happens after an answer was sent. */
-async function eventually<T>(read: () => Promise<T | null | undefined | false>): Promise<T> {
-  for (let tries = 0; tries < 100; tries++) {
-    const value = await read();
-    if (value) return value;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  throw new Error('It never happened');
-}
 
 const refunds = () => t.prisma.refund.findMany({ orderBy: { createdAt: 'asc' } });
 const settled = () =>

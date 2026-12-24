@@ -8,6 +8,10 @@ export const optionalText = (max: number) =>
   z.string().trim().max(max, `Use ${max} characters or fewer.`).default('');
 
 export const nullableText = z.string().nullable();
+export const pageFields = {
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+};
 export const pageOf = <T extends z.ZodType>(item: T) =>
   z.object({
     items: z.array(item),

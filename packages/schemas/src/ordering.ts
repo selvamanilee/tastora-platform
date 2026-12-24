@@ -8,8 +8,12 @@ import {
   FOOD_TYPES,
   LINE_PROBLEMS,
   type Order,
+  ORDER_ACTORS,
   ORDER_PROBLEMS,
   ORDER_STATUSES,
+  ORDER_STOP_REASONS,
+  type OrderEvent,
+  type Cart,
   type PaymentStart,
   type Quote,
 } from '@tastora/types';
@@ -142,7 +146,7 @@ export type UpdateCouponInput = z.output<typeof updateCouponSchema>;
 const problemsSchema = z.array(z.object({ code: z.enum(ORDER_PROBLEMS), message: z.string() }));
 export const cartProblemsSchema = z.object({ problems: problemsSchema });
 
-const lineFields = {
+export const lineFields = {
   name: z.string(),
   foodType: z.enum(FOOD_TYPES),
   variantName: nullableText,
@@ -151,27 +155,26 @@ const lineFields = {
   totalPaise: z.number(),
 };
 
+export const cartSchema = z.object({
+  restaurant: z.object({ id: z.uuid(), name: z.string(), slug: z.string() }),
+  branch: z.object({ id: z.uuid(), name: z.string() }),
+  lines: z.array(
+    z.object({
+      ...lineFields,
+      id: z.uuid(),
+      foodItemId: z.uuid(),
+      imageId: nullableText,
+      unitPricePaise: z.number(),
+      problem: z.enum(LINE_PROBLEMS).nullable(),
+    }),
+  ),
+  itemCount: z.number(),
+  subtotalPaise: z.number(),
+  couponCode: nullableText,
+  problems: problemsSchema,
+}) satisfies z.ZodType<Cart>;
 export const currentCartSchema = z.object({
-  cart: z
-    .object({
-      restaurant: z.object({ id: z.uuid(), name: z.string(), slug: z.string() }),
-      branch: z.object({ id: z.uuid(), name: z.string() }),
-      lines: z.array(
-        z.object({
-          ...lineFields,
-          id: z.uuid(),
-          foodItemId: z.uuid(),
-          imageId: nullableText,
-          unitPricePaise: z.number(),
-          problem: z.enum(LINE_PROBLEMS).nullable(),
-        }),
-      ),
-      itemCount: z.number(),
-      subtotalPaise: z.number(),
-      couponCode: nullableText,
-      problems: problemsSchema,
-    })
-    .nullable(),
+  cart: cartSchema.nullable(),
 }) satisfies z.ZodType<CurrentCart>;
 
 const addressFields = {
@@ -209,8 +212,18 @@ export const quoteResponseSchema = z.object({
   problems: problemsSchema,
 }) satisfies z.ZodType<Quote>;
 
+export const orderTimelineSchema = z.array(
+  z.object({
+    status: z.enum(ORDER_STATUSES),
+    actor: z.enum(ORDER_ACTORS),
+    reason: z.enum(ORDER_STOP_REASONS).nullable(),
+    at: z.string(),
+  }),
+) satisfies z.ZodType<OrderEvent[]>;
+
 export const orderSchema = z.object({
   id: z.uuid(),
+  number: z.number(),
   status: z.enum(ORDER_STATUSES),
   createdAt: z.string(),
   restaurantName: z.string(),
@@ -223,6 +236,10 @@ export const orderSchema = z.object({
   couponCode: nullableText,
   bill: billSchema,
   payment: orderPaymentSchema,
+  timeline: orderTimelineSchema,
+  answerBy: nullableText,
+  readyBy: nullableText,
+  canCancel: z.boolean(),
 }) satisfies z.ZodType<Order>;
 
 export const paymentStartSchema = z.object({

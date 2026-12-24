@@ -19,7 +19,7 @@ import {
   REFUND_STATUSES,
 } from '@tastora/types';
 import { z } from 'zod';
-import { nullableText, pageOf, text } from './fields';
+import { nullableText, pageFields, pageOf, text } from './fields';
 
 // --- Requests ---
 
@@ -58,10 +58,6 @@ export const paymentSettingsSchema = z.strictObject({
     .max(100, 'Enter up to 100.'),
 }) satisfies z.ZodType<PaymentSettings>;
 
-const pageFields = {
-  page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-};
 export const adminPaymentListQuerySchema = z.strictObject({
   provider: z.enum(PAYMENT_PROVIDERS).optional(),
   status: z.enum(PAYMENT_STATUSES).optional(),
@@ -141,6 +137,7 @@ export const paymentSchema = z.object({
 export const adminPaymentPageSchema = pageOf(
   z.object({
     ...paymentFields,
+    orderNumber: z.number(),
     restaurantName: z.string(),
     customerName: nullableText,
     refundedPaise: z.number(),
@@ -165,6 +162,7 @@ export const adminRefundPageSchema = pageOf(adminRefundSchema);
 
 export const adminPaymentSchema = z.object({
   ...paymentFields,
+  orderNumber: z.number(),
   restaurantName: z.string(),
   customerName: nullableText,
   customerContact: nullableText,

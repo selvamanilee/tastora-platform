@@ -18,5 +18,6 @@ import { RestaurantAccessService } from './restaurant-access.service';
     MenuService,
     AdminRestaurantsService,
   ],
+  exports: [RestaurantAccessService],
 })
 export class RestaurantsModule {}

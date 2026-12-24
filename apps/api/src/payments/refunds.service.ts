@@ -3,8 +3,10 @@ import { formatPaise, type RefundInput } from '@tastora/schemas';
 import { ApiException } from '../common/api-exception';
 import { recordAudit } from '../common/audit';
 import { PrismaService } from '../database/prisma.service';
+import { lockOrder } from '../ordering/order-status.service';
+import { refundable } from '../ordering/refundable';
 import { notFound } from '../restaurants/restaurant-access.service';
-import { LedgerService, lockOrder } from './ledger.service';
+import { LedgerService } from './ledger.service';
 import { GatewayRefusal, PaymentGateway } from './payment-gateway';
 
 /** After this, look for a refund at Razorpay before sending it again. */
@@ -12,18 +14,6 @@ const FIRST_TRY_MS = 30_000;
 
 const conflict = (code: string, message: string) =>
   new ApiException(HttpStatus.CONFLICT, code, message);
-
-/** What can still be refunded. Refunds that failed gave their share back. */
-export const refundable = (attempt: {
-  status: string;
-  amountPaise: number;
-  refunds: { status: string; amountPaise: number }[];
-}): number =>
-  attempt.status === 'captured'
-    ? attempt.refunds
-        .filter(({ status }) => status !== 'failed')
-        .reduce((left, refund) => left - refund.amountPaise, attempt.amountPaise)
-    : 0;
 
 @Injectable()
 export class RefundsService {

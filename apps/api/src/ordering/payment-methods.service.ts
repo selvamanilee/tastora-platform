@@ -5,6 +5,7 @@ import { recordAudit } from '../common/audit';
 import { ENV, type Env } from '../config/config.module';
 import { PrismaService } from '../database/prisma.service';
 import type { PaymentSettings as SettingsRow, Prisma } from '../generated/prisma/client';
+import { STOPPED_STATUSES } from './order-moves';
 
 /** The settings are one row, whose id is a number. The audit log needs a UUID. */
 const AUDIT_ID = '00000000-0000-0000-0000-000000000001';
@@ -38,7 +39,11 @@ export class PaymentMethodsService {
     }
     if (cashAfterPaidOrders > 0) {
       const paidOnline = await tx.payment.count({
-        where: { provider: 'razorpay', status: 'paid', order: { customerId } },
+        where: {
+          provider: 'razorpay',
+          status: 'paid',
+          order: { customerId, status: { notIn: [...STOPPED_STATUSES] } },
+        },
       });
       if (paidOnline < cashAfterPaidOrders) {
         const orders = cashAfterPaidOrders === 1 ? 'one order' : `${cashAfterPaidOrders} orders`;

@@ -1,4 +1,5 @@
 import type { OnlineCheckout, OrderPayment } from './payments';
+import type { OrderEvent } from './orders';
 import type { FoodType } from './restaurant';
 
 /** Something that stops a cart from being ordered. `message` is ready to show. */
@@ -102,8 +103,20 @@ export interface Quote {
   problems: OrderProblem[];
 }
 
-/** `payment_failed`: it was not paid in time. */
-export const ORDER_STATUSES = ['awaiting_payment', 'placed', 'payment_failed'] as const;
+export const ORDER_STATUSES = [
+  'awaiting_payment',
+  'placed',
+  'accepted',
+  'preparing',
+  'ready',
+  /** Handed to whoever delivers it. */
+  'picked_up',
+  /** It was not paid in time. */
+  'payment_failed',
+  /** The restaurant said no, or did not answer. */
+  'rejected',
+  'cancelled',
+] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export interface OrderLine {
@@ -118,6 +131,8 @@ export interface OrderLine {
 /** As it was when it was placed. Later changes to the menu or address do not touch it. */
 export interface Order {
   id: string;
+  /** Eight digits, for people. */
+  number: number;
   status: OrderStatus;
   createdAt: string;
   restaurantName: string;
@@ -130,6 +145,13 @@ export interface Order {
   couponCode: string | null;
   bill: Bill;
   payment: OrderPayment;
+  /** Every status so far, the first one first. */
+  timeline: OrderEvent[];
+  /** When Tastora stops waiting for the restaurant's answer. Null unless it is waiting. */
+  answerBy: string | null;
+  /** When the kitchen expects to be done. Null until it accepts. */
+  readyBy: string | null;
+  canCancel: boolean;
 }
 
 export interface PaymentStart {

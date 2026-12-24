@@ -16,11 +16,10 @@ import { Auth, type Principal } from '../auth/access.decorators';
 import { ApiContract, ValidBody } from '../common/zod';
 import { AddressesService } from './addresses.service';
 import { CheckoutService } from './checkout.service';
-import { OrderViewsService } from './order-views.service';
 
 const Id = () => Param('id', ParseUUIDPipe);
 
-/** Always limited to the signed-in person's own addresses and orders. */
+/** Always limited to the signed-in person's own addresses and cart. */
 @ApiTags('Checkout')
 @ApiBearerAuth()
 @Controller()
@@ -28,7 +27,6 @@ export class CheckoutController {
   constructor(
     private readonly addresses: AddressesService,
     private readonly orders: CheckoutService,
-    private readonly views: OrderViewsService,
   ) {}
 
   @Get('addresses')
@@ -76,12 +74,5 @@ export class CheckoutController {
   @ApiContract({ body: checkoutSchema, response: orderSchema })
   checkout(@Auth() { user }: Principal, @ValidBody(checkoutSchema) input: CheckoutInput) {
     return this.orders.checkout(user, input);
-  }
-
-  @Get('orders/:id')
-  @ApiOperation({ summary: 'One of your orders' })
-  @ApiContract({ response: orderSchema })
-  getOrder(@Auth() { user }: Principal, @Id() id: string) {
-    return this.views.get(user.id, id);
   }
 }

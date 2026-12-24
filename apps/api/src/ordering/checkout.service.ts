@@ -11,6 +11,7 @@ import { ChargesService } from './charges.service';
 import { couponDiscount, couponProblem } from './coupon-rules';
 import { CouponsService } from './coupons.service';
 import { metersBetween } from './distance';
+import { OrderStatusService } from './order-status.service';
 import { OrderViewsService } from './order-views.service';
 import { priceOrder } from './pricing';
 
@@ -28,6 +29,7 @@ export class CheckoutService {
     private readonly coupons: CouponsService,
     private readonly charges: ChargesService,
     private readonly views: OrderViewsService,
+    private readonly status: OrderStatusService,
   ) {}
 
   async quote(userId: string, addressId: string): Promise<Quote> {
@@ -88,8 +90,6 @@ export class CheckoutService {
         data: {
           customerId: user.id,
           branchId: cart.branch.id,
-          // There is nothing to wait for when a coupon covers everything.
-          status: bill.totalPaise === 0 ? 'placed' : 'awaiting_payment',
           idempotencyKey,
           restaurantName: cart.restaurant.name,
           branchName: cart.branch.name,
@@ -119,6 +119,11 @@ export class CheckoutService {
           },
         },
       });
+      await this.status.begin(tx, order);
+      // There is nothing to wait for when a coupon covers everything.
+      if (bill.totalPaise === 0) {
+        await this.status.move(tx, { orderId: order.id, to: 'placed', actor: 'system' });
+      }
       await this.carts.empty(tx, cartRow.id);
       return this.views.get(user.id, order.id, tx);
     });

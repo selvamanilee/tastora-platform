@@ -78,6 +78,8 @@ model User {
   orders             Order[]
   refunds            Refund[]
   reconciliationRuns ReconciliationRun[]
+  orderChanges       OrderStatusChange[]
+  notifications      Notification[]
 
   @@index([createdAt])
   @@map("users")
@@ -572,6 +574,15 @@ enum OrderStatus {
   placed
   /// Not paid in time.
   payment_failed
+  accepted
+  preparing
+  /// Cooked and packed, waiting to be collected.
+  ready
+  /// Handed to whoever delivers it.
+  picked_up
+  /// Never accepted: the restaurant said no, or did not answer.
+  rejected
+  cancelled
 
   @@map("order_status")
 }
@@ -612,7 +623,16 @@ model Order {
   serviceTaxBasisPoints Int     @map("service_tax_basis_points")
   couponCode            String? @map("coupon_code")
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Eight digits for people to read out. The database makes it, never twice.
+  number    Int       @unique @default(dbgenerated("next_order_number()"))
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When the restaurant first saw it. Null for orders that were never paid.
+  placedAt  DateTime? @map("placed_at") @db.Timestamptz(3)
+  /// When the kitchen expects to be done. Set when it accepts.
+  readyBy   DateTime? @map("ready_by") @db.Timestamptz(3)
+
+  history       OrderStatusChange[]
+  notifications Notification[]
 
   customer   User              @relation(fields: [customerId], references: [id], onDelete: Restrict)
   branch     RestaurantBranch  @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -623,8 +643,69 @@ model Order {
   @@unique([customerId, idempotencyKey])
   @@index([status, createdAt])
   @@index([customerId, createdAt])
-  @@index([branchId, createdAt])
+  @@index([branchId, status, placedAt])
   @@map("orders")
+}
+
+enum OrderActor {
+  customer
+  restaurant
+  /// Tastora itself, such as when the time to answer runs out.
+  system
+
+  @@map("order_actor")
+}
+
+enum OrderStopReason {
+  sold_out
+  too_busy
+  closing
+  other
+  /// The restaurant did not answer in time.
+  no_answer
+
+  @@map("order_stop_reason")
+}
+
+/// One line for every status an order has had. Only ever added to.
+model OrderStatusChange {
+  id      Int              @id @default(autoincrement())
+  orderId String           @map("order_id") @db.Uuid
+  status  OrderStatus
+  actor   OrderActor
+  actorId String?          @map("actor_id") @db.Uuid
+  reason  OrderStopReason?
+  at      DateTime         @default(now()) @db.Timestamptz(3)
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, status])
+  @@map("order_status_history")
+}
+
+enum NotificationAudience {
+  customer
+  partner
+
+  @@map("notification_audience")
+}
+
+/// News for one person in one app. Written together with the change it is about.
+model Notification {
+  id        String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String               @map("user_id") @db.Uuid
+  audience  NotificationAudience
+  orderId   String               @map("order_id") @db.Uuid
+  message   String
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  readAt    DateTime?            @map("read_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([userId, audience, createdAt])
+  @@map("notifications")
 }
 
 model OrderItem {
@@ -742,6 +823,8 @@ enum RefundReason {
   not_needed
   /// Decided by staff.
   staff
+  /// The order was rejected or cancelled after it was paid.
+  order_stopped
   /// Made in Razorpay's own dashboard.
   provider
 
