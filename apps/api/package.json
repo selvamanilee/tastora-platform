@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "test": "jest",
     "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.integration.config.js --runInBand",
+    "test:sandbox": "jest --config jest.sandbox.config.js",
     "db:seed": "prisma db execute --file ../../infrastructure/database/seeds/cuisines.sql && prisma db execute --file ../../infrastructure/database/seeds/places.sql",
     "admin:grant": "tsx src/cli/grant-admin.ts",
     "storage:setup": "tsx src/cli/setup-storage.ts"

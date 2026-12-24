@@ -27,6 +27,8 @@ The administrator's test saves the charges unchanged, since every test shares th
 
 Payment tests use `@tastora/fake-razorpay`, which speaks as much of Razorpay's API as Tastora uses: signed
 results and webhooks, refunds, outages and lost answers. It is written from Razorpay's published
-behaviour, so it cannot show where the real service differs. Before launch, pay, fail and refund once in
-Razorpay's own test mode. The background jobs do not run by themselves when `NODE_ENV` is `test`; tests
+behaviour, so it cannot show where the real service differs. To check the real one, put
+test mode keys in `.env`, comment out `RAZORPAY_FAKE_URL`, and run `pnpm test:sandbox`. It makes an order,
+reads payments and refunds, and checks refusals. Then pay, fail and refund once in the app, which
+needs a person at Razorpay's window. The background jobs do not run by themselves when `NODE_ENV` is `test`; tests
 call them.
