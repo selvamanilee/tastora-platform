@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { DAYS, formatDistance, formatMinutes } from '@/lib/format';
 import { useTitle } from '@/lib/hooks';
 import { useChosenLocation } from '@/lib/location';
+import { CartBar } from './cart-link';
 import { FavouriteButton } from './favourite-button';
 import { LocationDialog } from './location-picker';
 import { Menu } from './menu';
@@ -89,9 +90,10 @@ function Restaurant({ restaurant }: { restaurant: PublicRestaurant }) {
           {branch && <OpeningLine branch={branch} />}
         </div>
       </div>
-      <Menu restaurantId={restaurant.id} branchId={branchId} />
+      <Menu restaurant={restaurant} />
       <Reviews restaurant={restaurant} />
       {branch && <About restaurant={restaurant} branch={branch} />}
+      <CartBar restaurantId={restaurant.id} />
     </>
   );
 }

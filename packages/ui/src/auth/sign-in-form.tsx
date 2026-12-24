@@ -3,10 +3,11 @@
 import { useApi, useAuth } from '@tastora/api-client/react';
 import { loginSchema } from '@tastora/schemas';
 import { useState } from 'react';
-import { Button, ButtonLink } from '../components/button';
+import { Button } from '../components/button';
 import { ProblemNotice } from '../components/problem-notice';
 import { TextField } from '../components/text-field';
 import { useForm } from '../use-form';
+import { AuthLink } from './auth-link';
 import { PasswordField } from './password-field';
 import { PhoneCodeForm } from './phone-code-form';
 
@@ -37,11 +38,7 @@ export function SignInForm({
         <Button variant="link" onClick={() => setMethod(method === 'phone' ? 'email' : 'phone')}>
           {method === 'phone' ? 'Use email and password' : 'Use a code sent to your phone'}
         </Button>
-        {canRegister && (
-          <ButtonLink variant="link" href="/register">
-            Create an account with email
-          </ButtonLink>
-        )}
+        {canRegister && <AuthLink href="/register">Create an account with email</AuthLink>}
       </div>
     </>
   );

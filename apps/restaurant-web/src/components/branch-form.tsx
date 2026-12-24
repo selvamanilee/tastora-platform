@@ -1,7 +1,7 @@
 'use client';
 
 import { useApi, useInvalidate } from '@tastora/api-client/react';
-import { type BranchInput, branchSchema } from '@tastora/schemas';
+import { type BranchInput, branchSchema, parseRupees, toRupeeText } from '@tastora/schemas';
 import type { Branch } from '@tastora/types';
 import { Button, ProblemNotice, TextField, useForm } from '@tastora/ui';
 import { useRouter } from 'next/navigation';
@@ -54,6 +54,8 @@ export function BranchForm({
       longitude: branch ? String(branch.longitude) : '',
       // Typed in kilometres, stored in metres.
       deliveryRadiusMeters: branch ? String(branch.deliveryRadiusMeters / 1000) : '5',
+      // Typed in rupees, stored in paise.
+      packagingFeePaise: toRupeeText(branch?.packagingFeePaise ?? 0),
     },
     prepare: (values) => {
       const km = toNumber(values.deliveryRadiusMeters);
@@ -62,6 +64,7 @@ export function BranchForm({
         latitude: toNumber(values.latitude),
         longitude: toNumber(values.longitude),
         deliveryRadiusMeters: km === undefined ? undefined : Math.round(km * 1000),
+        packagingFeePaise: parseRupees(values.packagingFeePaise) ?? null,
       };
     },
     onSubmit: async (input) => {
@@ -126,6 +129,14 @@ export function BranchForm({
         inputMode="decimal"
         action={<span className="pr-3.5 text-muted-foreground">km</span>}
         {...form.field('deliveryRadiusMeters')}
+      />
+      <TextField
+        label="Packaging charge"
+        hint="Added once to every order. Enter 0 to charge nothing."
+        className="max-w-60"
+        inputMode="decimal"
+        prefix="₹"
+        {...form.field('packagingFeePaise')}
       />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Button type="submit" disabled={form.pending}>

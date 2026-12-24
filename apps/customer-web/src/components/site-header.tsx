@@ -4,6 +4,7 @@ import { AccountLink, ButtonLink, Wordmark } from '@tastora/ui';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useChosenLocation } from '@/lib/location';
+import { CartLink } from './cart-link';
 import { Pin } from './icons';
 import { LocationDialog } from './location-picker';
 import { SearchBox } from './search-box';
@@ -12,15 +13,18 @@ import { SearchBox } from './search-box';
 export function SiteHeader({ search }: { search?: string }) {
   return (
     <header className="bg-turmeric px-5 pt-4 pb-5 text-leaf-deep sm:px-10">
-      <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 lg:grid-cols-[auto_auto_1fr_auto]">
+      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 lg:grid-cols-[auto_auto_1fr_auto_auto]">
         <Link href="/" className="justify-self-start rounded-sm">
           <Wordmark />
         </Link>
-        <LocationButton />
+        <div className="col-span-2 flex items-center justify-between gap-4 lg:contents">
+          <LocationButton />
+          <CartLink />
+        </div>
         <SearchBox
           key={search}
           initial={search}
-          className="order-last col-span-2 lg:order-none lg:col-span-1"
+          className="order-last col-span-2 lg:order-none lg:col-span-1 lg:col-start-3 lg:row-start-1"
         />
         <nav
           aria-label="Yours"
@@ -40,7 +44,7 @@ function LocationButton() {
   const { location } = useChosenLocation();
   const [open, setOpen] = useState(false);
   return (
-    <div className="col-span-2 lg:col-span-1">
+    <div className="min-w-0 lg:col-start-2 lg:row-start-1">
       <button
         type="button"
         onClick={() => setOpen(true)}

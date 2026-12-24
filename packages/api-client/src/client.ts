@@ -1,4 +1,17 @@
 import {
+  type AddCartItemInput,
+  type AddressInput,
+  addressListSchema,
+  addressResponseSchema,
+  type ChargesInput,
+  chargesSchema,
+  type CheckoutInput,
+  couponListSchema,
+  couponSchema,
+  type CreateCouponInput,
+  currentCartSchema,
+  orderSchema,
+  quoteResponseSchema,
   adminCuisineListSchema,
   adminCuisineSchema,
   type AdminRestaurantListQuery,
@@ -296,6 +309,31 @@ export function createApiClient(baseUrl: string, app: AppName) {
     setFavourite: (restaurantId: string, isFavourite: boolean) =>
       save(isFavourite ? 'PUT' : 'DELETE', `/favourites/${restaurantId}`, nothing),
 
+    getCart: (signal?: AbortSignal) => sendAsUser('/cart', { schema: currentCartSchema, signal }),
+    addCartItem: (input: AddCartItemInput) => save('POST', '/cart/items', currentCartSchema, input),
+    setCartQuantity: (id: string, quantity: number) =>
+      save('PATCH', `/cart/items/${id}`, currentCartSchema, { quantity }),
+    removeCartItem: (id: string) => save('DELETE', `/cart/items/${id}`, currentCartSchema),
+    applyCoupon: (code: string) => save('PUT', '/cart/coupon', currentCartSchema, { code }),
+    removeCoupon: () => save('DELETE', '/cart/coupon', currentCartSchema),
+    listAddresses: (signal?: AbortSignal) =>
+      sendAsUser('/addresses', { schema: addressListSchema, signal }),
+    createAddress: (input: AddressInput) =>
+      save('POST', '/addresses', addressResponseSchema, input),
+    updateAddress: (id: string, input: AddressInput) =>
+      save('PUT', `/addresses/${id}`, addressResponseSchema, input),
+    removeAddress: (id: string) => save('DELETE', `/addresses/${id}`, nothing),
+    getQuote: (addressId: string, signal?: AbortSignal) =>
+      sendAsUser('/checkout/quote', {
+        method: 'POST',
+        body: { addressId },
+        schema: quoteResponseSchema,
+        signal,
+      }),
+    checkout: (input: CheckoutInput) => save('POST', '/checkout', orderSchema, input),
+    getOrder: (id: string, signal?: AbortSignal) =>
+      sendAsUser(`/orders/${id}`, { schema: orderSchema, signal }),
+
     register: (input: RegisterInput) => signInWith('/auth/register', input),
     login: (input: LoginInput) => signInWith('/auth/login', input),
     verifyOtp: (input: VerifyOtpInput) => signInWith('/auth/verify-otp', input),
@@ -419,5 +457,13 @@ export function createApiClient(baseUrl: string, app: AppName) {
       save('POST', '/admin/cuisines', adminCuisineSchema, input),
     updateCuisine: (id: string, input: UpdateCuisineInput) =>
       save('PATCH', `/admin/cuisines/${id}`, adminCuisineSchema, input),
+    listCoupons: (signal?: AbortSignal) =>
+      sendAsUser('/admin/coupons', { schema: couponListSchema, signal }),
+    createCoupon: (input: CreateCouponInput) => save('POST', '/admin/coupons', couponSchema, input),
+    switchCoupon: (id: string, isActive: boolean) =>
+      save('PATCH', `/admin/coupons/${id}`, couponSchema, { isActive }),
+    getCharges: (signal?: AbortSignal) =>
+      sendAsUser('/admin/charges', { schema: chargesSchema, signal }),
+    updateCharges: (input: ChargesInput) => save('PUT', '/admin/charges', chargesSchema, input),
   };
 }

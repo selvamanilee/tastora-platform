@@ -9,29 +9,9 @@ import { type SubmitEvent, useState } from 'react';
 import { describePlace } from '@/lib/format';
 import { useSettled } from '@/lib/hooks';
 import { chooseLocation, roughly } from '@/lib/location';
+import { findPosition } from '@/lib/position';
 
-const FIND_TIMEOUT_MS = 15_000;
-const REUSE_POSITION_MS = 5 * 60_000;
-
-const findPosition = () =>
-  new Promise<GeoPoint>((resolve, reject) => {
-    if (!('geolocation' in navigator)) {
-      reject(new Error('This browser can’t share your location. Type your area instead.'));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve(coords),
-      ({ code, PERMISSION_DENIED }) =>
-        reject(
-          new Error(
-            code === PERMISSION_DENIED
-              ? 'Your browser isn’t sharing your location. Allow it, or type your area instead.'
-              : 'Your device couldn’t find your location. Type your area instead.',
-          ),
-        ),
-      { timeout: FIND_TIMEOUT_MS, maximumAge: REUSE_POSITION_MS },
-    );
-  });
+const MAX_SHOWN = 8;
 
 /** Chooses where to deliver: from the device, or by area name or PIN code. */
 export function LocationPicker({ onChosen }: { onChosen?: () => void }) {
@@ -42,7 +22,7 @@ export function LocationPicker({ onChosen }: { onChosen?: () => void }) {
   const search = useSettled(text.trim());
   const places = usePlaces(search);
   const isSearching = text.trim().length >= MIN_SEARCH_LENGTH;
-  const found = isSearching ? places.data : undefined;
+  const found = isSearching ? places.data?.slice(0, MAX_SHOWN) : undefined;
 
   const choose = (point: GeoPoint, label: string) => {
     chooseLocation({ ...point, label });
@@ -54,7 +34,7 @@ export function LocationPicker({ onChosen }: { onChosen?: () => void }) {
     setFinding(true);
     setError(undefined);
     try {
-      const point = roughly(await findPosition());
+      const point = roughly(await findPosition('type your area'));
       const nearest = await client.nearestPlace(point).catch((cause: unknown) => {
         if (cause instanceof ApiError && cause.status === 400) {
           throw new Error('Tastora delivers only in India. Type an area to look around.');

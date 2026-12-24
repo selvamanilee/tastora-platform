@@ -21,3 +21,6 @@ pnpm --filter e2e exec playwright install chromium
 
 Customer tests write approved restaurants straight to `DATABASE_URL`, each at its own spot in the
 Arabian Sea, so that they do not see each other's.
+
+Checkout tests use Androth, an island with a PIN code of its own, because an address needs a real one.
+The administrator's test saves the charges unchanged, since every test shares them.

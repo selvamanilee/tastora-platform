@@ -1,22 +1,47 @@
 'use client';
 
+import { useAction } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
 import type { MenuItem } from '@tastora/types';
 import { Button, Dialog, FoodMark, Photo } from '@tastora/ui';
 import { type ReactNode, useState } from 'react';
+import type { DishChoice } from '@/lib/dish-choice';
+import { QuantityStepper } from './quantity-stepper';
 
-/** Try sizes and extras, and see what they come to. The server works out the real price at checkout. */
-export function DishDialog({ item, onClose }: { item: MenuItem; onClose: () => void }) {
+/** Choose sizes and extras, and see what they come to. The server works out the real price. */
+export function DishDialog({
+  item,
+  initial,
+  onAdd,
+  onClose,
+}: {
+  item: MenuItem;
+  initial?: DishChoice;
+  onAdd: (choice: DishChoice) => Promise<void>;
+  onClose: () => void;
+}) {
   const { name, description, foodType, imageId, pricePaise, variants, addons, isAvailable } = item;
-  const [variantId, setVariantId] = useState(variants[0]?.id);
-  const [addonIds, setAddonIds] = useState<string[]>([]);
+  const [variantId, setVariantId] = useState(
+    (variants.find(({ id }) => id === initial?.variantId) ?? variants[0])?.id ?? null,
+  );
+  const [addonIds, setAddonIds] = useState(() =>
+    addons.map(({ id }) => id).filter((id) => initial?.addonIds.includes(id)),
+  );
+  const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
+  const { run, pending, error } = useAction();
 
   const variant = variants.find(({ id }) => id === variantId);
   const extras = addons.filter(({ id }) => addonIds.includes(id));
   const total =
-    pricePaise +
-    (variant?.priceDeltaPaise ?? 0) +
-    extras.reduce((sum, addon) => sum + addon.pricePaise, 0);
+    quantity *
+    (pricePaise +
+      (variant?.priceDeltaPaise ?? 0) +
+      extras.reduce((sum, addon) => sum + addon.pricePaise, 0));
+
+  const add = async (close: () => void) => {
+    const choice = { foodItemId: item.id, variantId, addonIds, quantity };
+    if (await run(() => onAdd(choice))) close();
+  };
 
   return (
     <Dialog title={name} onClose={onClose}>
@@ -62,14 +87,27 @@ export function DishDialog({ item, onClose }: { item: MenuItem; onClose: () => v
               ))}
             </Options>
           )}
-          <div className="mt-6 flex items-center justify-between gap-4 border-t-2 border-leaf-deep pt-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t-2 border-leaf-deep pt-4">
             <p>
               <output className="text-2xl font-bold">{formatPaise(total)}</output>
-              <span className="block text-muted-foreground">
-                {isAvailable ? 'Ordering isn’t open yet' : 'Sold out'}
-              </span>
+              {!isAvailable && <span className="block text-muted-foreground">Sold out</span>}
             </p>
-            <Button variant="outline" onClick={close}>
+            {isAvailable && (
+              <QuantityStepper name={name} quantity={quantity} onChange={setQuantity} />
+            )}
+          </div>
+          {error && (
+            <p role="alert" className="mt-4 font-semibold text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="mt-4 flex items-center gap-6">
+            {isAvailable && (
+              <Button className="flex-1" onClick={() => add(close)} disabled={pending}>
+                {pending ? 'Adding' : 'Add to cart'}
+              </Button>
+            )}
+            <Button variant="link" onClick={close}>
               Close
             </Button>
           </div>

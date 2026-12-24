@@ -27,3 +27,10 @@ export function formatMinutes(minutes: number): string {
 /** Leaves out what repeats, such as a town that names its district. */
 export const describePlace = ({ name, district, state }: Place): string =>
   [...new Set([name, district, state])].filter(Boolean).slice(1).join(', ');
+
+const dateTime = new Intl.DateTimeFormat('en-IN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Asia/Kolkata',
+});
+export const formatDateTime = (iso: string): string => dateTime.format(new Date(iso));

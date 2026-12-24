@@ -39,8 +39,9 @@ endpoints and recovers by itself.
 **The worker's heartbeat goes through the queue.** The job runs every 10 seconds and writes a Redis
 key that lives for 30. A timer would show a live process; this shows that jobs are being processed.
 
-**Zustand is not installed yet.** TanStack Query covers server data. Zustand arrives with the first
-real client state, the cart, in Phase 5.
+**Zustand is not installed.** The cart lives on the server, so that it follows the customer between
+devices and its prices are always current. TanStack Query covers that. Add Zustand if an app ever has
+real state of its own.
 
 **Zod checks requests, not class-validator.** The forms and the API apply the same schemas from
 `@tastora/schemas`, and the OpenAPI documents are generated from them.
@@ -97,6 +98,27 @@ real client state, the cart, in Phase 5.
 - **Reviews:** one per customer and restaurant, only with a verified phone number, and never for your
   own restaurant. Only the first name is shown.
 
+## Cart and checkout
+
+- **One place works out prices**: `ordering/pricing.ts`, a pure function over whole paise. Quotes and
+  orders both use it. The browser's sums are only previews.
+- **The cart stores choices, not prices.** Reading it prices them from the current menu, and marks what
+  is sold out or whose options have changed.
+- **One branch per cart.** Food from elsewhere is refused until the customer agrees to start again.
+- **The bill:** food, less any coupon, plus packaging (set by each branch), delivery (a base fee, then an
+  amount for each further kilometre started), the platform fee, and tax. Food tax applies to discounted
+  food and packaging; service tax applies to delivery and the platform fee. Each is rounded once.
+- **Fees and tax rates are settings, not advice.** Administrators change them under Charges. The values
+  in the migration are only starting points. Have a tax professional confirm both the rates and what
+  they apply to before launch.
+- **Checkout is one transaction.** It locks the cart, looks for an order with the same idempotency key,
+  locks the coupon, prices everything again, and refuses if the total is not the one the customer saw.
+  Then it copies names, prices, rates and the address into the order and empties the cart. A database
+  constraint also checks that the parts add up to the total.
+- **Orders are snapshots.** They never read the menu, the address book or the settings again.
+- **Coupon terms cannot be changed**, only switched on and off. A use counts once its order is placed. If
+  the order is still unpaid after 30 minutes, the use is given back.
+
 ## Files
 
 The bucket is private. A browser asks the API for a signed link and uploads straight to `pending/`;
@@ -116,7 +138,13 @@ Unused uploads expire after a day.
 - Reviews do not need an order, because orders do not exist yet. Require a delivered order from
   Phase 7. Until the admin portal can hide reviews (Phase 9), only their authors can remove them.
 - Areas are placed by PIN code and are approximate, a few by several kilometres. The browser's own
-  location is more exact. Checkout must check the delivery address itself.
+  location is more exact. An address is accepted within 40 km of its PIN code's known positions, and
+  the delivery fee depends on that position.
+- Delivery distance is a straight line, not the road.
+- An order stops at `awaiting_payment`. Payment is Phase 6. The list of past orders, order numbers and
+  the restaurant's side are Phase 7. Phase 6 must decide what happens when a payment arrives for an
+  order whose coupon use was already given back.
+- Ordering needs a verified phone number, so an SMS provider is required before launch.
 
 - The `restaurant_staff` role exists but opens nothing yet. Only owners can use the portal.
 - Reviewed details cannot be changed after approval, even by support. An expired licence needs a way

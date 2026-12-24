@@ -155,3 +155,14 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
+
+/** Runs one statement against the development database. */
+export async function sql(statement: string, values: unknown[]): Promise<void> {
+  const db = new Client({ connectionString: DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(statement, values);
+  } finally {
+    await db.end();
+  }
+}

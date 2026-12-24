@@ -3,6 +3,7 @@ import '@fontsource-variable/anek-latin/wdth.css';
 export { AccountLink } from './auth/account-link';
 export { AccountPage } from './auth/account-page';
 export { AuthPage } from './auth/auth-page';
+export { PhoneCodeForm } from './auth/phone-code-form';
 export { RegisterForm } from './auth/register-form';
 export { RequireAuth } from './auth/require-auth';
 export { SignInForm } from './auth/sign-in-form';

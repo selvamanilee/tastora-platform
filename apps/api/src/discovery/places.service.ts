@@ -16,13 +16,13 @@ const FIELDS = Prisma.sql`name, pincode, district, state, latitude, longitude`;
 export class PlacesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** By the start of a PIN code, or by the name of an area or district. */
+  /** By the start of a PIN code, or by the name of an area or district. A whole PIN code gives every area in it. */
   async search(text: string): Promise<Place[]> {
     const digits = text.replace(/\s/g, '');
     if (/^\d+$/.test(digits)) {
       return this.prisma.$queryRaw<Place[]>`
         SELECT ${FIELDS} FROM places WHERE starts_with(pincode, ${digits})
-        ORDER BY pincode, name LIMIT ${MAX_RESULTS}`;
+        ORDER BY pincode, name LIMIT ${digits.length < 6 ? MAX_RESULTS : null}`;
     }
     if (!/\p{L}/u.test(text)) return [];
     const exact = await this.byName(text, false);

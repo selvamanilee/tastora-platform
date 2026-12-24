@@ -68,7 +68,41 @@ Anyone signed in can use these:
 `PUT …/my-review` answers `PHONE_REQUIRED` without a verified phone number, and `OWN_RESTAURANT` for
 your own restaurant.
 
-The rest needs `restaurant:manage`, and works on the signed-in owner's own restaurant. Only
+### Cart and checkout
+
+Anyone signed in can use these, for their own cart, addresses and orders. Anyone else's read as not
+found. Every cart endpoint except `validate` answers with the whole cart at current prices, or `null`.
+
+| Endpoint                          | Purpose                                  |
+| --------------------------------- | ---------------------------------------- |
+| `GET`, `DELETE /cart`             | Read or empty the cart                   |
+| `POST /cart/items`                | Add a dish with its variant and add-ons  |
+| `PATCH`, `DELETE /cart/items/:id` | Change the quantity, or remove a line    |
+| `PUT`, `DELETE /cart/coupon`      | Use a coupon, or stop. 20 tries a minute |
+| `POST /cart/validate`             | Only what stops the cart being ordered   |
+| `GET`, `POST /addresses`          | List and add addresses                   |
+| `PUT`, `DELETE /addresses/:id`    | Replace or remove one                    |
+| `POST /checkout/quote`            | The full bill for one address            |
+| `POST /checkout`                  | Place the order                          |
+| `GET /orders/:id`                 | One order, as it was when it was placed  |
+
+No request carries a price to charge. `POST /checkout` sends `expectedTotalPaise`, the total the
+customer saw, only so that the API can refuse when its own total differs. It also needs an
+`idempotencyKey`, a UUID made once for each intended order. Send the same key when retrying: the answer
+is the order it already made.
+
+| Error                                                                                                               | Meaning                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `CART_FROM_ELSEWHERE`                                                                                               | The cart is from another branch. Send `replace: true` to start again                       |
+| `ITEM_UNAVAILABLE`, `OPTIONS_CHANGED`, `TOO_MANY`                                                                   | The dish cannot be added like this                                                         |
+| `COUPON_REJECTED`                                                                                                   | The message says why                                                                       |
+| `PHONE_REQUIRED`                                                                                                    | Ordering needs a verified phone number                                                     |
+| `PRICE_CHANGED`                                                                                                     | Get a new quote and show it                                                                |
+| `CART_EMPTY`, `RESTAURANT_UNAVAILABLE`, `RESTAURANT_CLOSED`, `ITEMS_UNAVAILABLE`, `ORDER_TOO_LARGE`, `OUT_OF_RANGE` | The cart cannot be ordered as it is. Quotes and carts list the same codes under `problems` |
+
+### Restaurant owners
+
+These endpoints need `restaurant:manage`, and work on the signed-in owner's own restaurant. Only
 onboarding is open to anyone signed in.
 
 | Endpoint                                                       | Purpose                                |
@@ -97,6 +131,8 @@ send `uploadId` to the endpoint that uses it. Each upload works once, within 15 
 | `PUT /admin/restaurants/:id/documents/:documentId/review`               | `restaurants:review` |
 | `POST /admin/restaurants/:id/documents/:documentId/open`                | `restaurants:review` |
 | `GET`, `POST /admin/cuisines`, `PATCH /:id`                             | `cuisines:manage`    |
+| `GET`, `POST /admin/coupons`, `PATCH /:id`                              | `coupons:manage`     |
+| `GET`, `PUT /admin/charges`                                             | `charges:manage`     |
 
 ## Errors
 

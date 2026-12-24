@@ -2,10 +2,11 @@
 
 import { useApi, useAuth } from '@tastora/api-client/react';
 import { registerSchema } from '@tastora/schemas';
-import { Button, ButtonLink } from '../components/button';
+import { Button } from '../components/button';
 import { ProblemNotice } from '../components/problem-notice';
 import { TextField } from '../components/text-field';
 import { useForm } from '../use-form';
+import { AuthLink } from './auth-link';
 import { PasswordField } from './password-field';
 
 export function RegisterForm() {
@@ -35,9 +36,7 @@ export function RegisterForm() {
         </Button>
       </form>
       <div className="mt-6 border-t border-border pt-4">
-        <ButtonLink variant="link" href="/sign-in">
-          Sign in to an existing account
-        </ButtonLink>
+        <AuthLink href="/sign-in">Sign in to an existing account</AuthLink>
       </div>
     </>
   );

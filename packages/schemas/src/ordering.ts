@@ -71,7 +71,11 @@ export const checkoutSchema = quoteSchema.extend({
   expectedTotalPaise: z.number().int().min(0),
 });
 
-const paise = (max: number, message: string) => z.number(message).int().min(0, message).max(max);
+const fee = z
+  .number('Enter an amount, or 0.')
+  .int()
+  .min(0, 'Enter an amount, or 0.')
+  .max(100_000, 'Charge up to ₹1,000.');
 const basisPoints = z
   .number('Enter a percentage.')
   .int('Use up to two decimals.')
@@ -79,23 +83,32 @@ const basisPoints = z
   .max(5000, 'Enter up to 50%.');
 
 export const chargesSchema = z.strictObject({
-  deliveryBasePaise: paise(100_000, 'Enter an amount.'),
-  deliveryIncludedMeters: z.number('Enter a distance.').int().min(0).max(20_000),
-  deliveryPerKmPaise: paise(100_000, 'Enter an amount.'),
-  platformFeePaise: paise(100_000, 'Enter an amount.'),
+  deliveryBasePaise: fee,
+  deliveryIncludedMeters: z
+    .number('Enter a distance.')
+    .int()
+    .min(0, 'Enter a distance.')
+    .max(20_000, 'Include up to 20 km.'),
+  deliveryPerKmPaise: fee,
+  platformFeePaise: fee,
   foodTaxBasisPoints: basisPoints,
   serviceTaxBasisPoints: basisPoints,
 }) satisfies z.ZodType<Charges>;
 
-const limit = z.number('Enter a whole number.').int('Enter a whole number.').min(1).max(10_000_000);
+const limit = z
+  .number('Enter a whole number.')
+  .int('Enter a whole number.')
+  .min(1, 'Enter at least 1.')
+  .max(10_000_000, 'Enter a smaller number.');
+const couponAmount = z.number('Enter an amount.').int().max(10_000_000, 'Enter up to ₹1,00,000.');
 export const createCouponSchema = z
   .strictObject({
     code: couponCode,
     kind: z.enum(COUPON_KINDS),
     /** A percentage, or an amount in paise. */
-    value: z.number('Enter the discount.').int('Enter a whole number.').min(1).max(10_000_000),
-    maxDiscountPaise: z.number().int().min(100).max(10_000_000).nullable().default(null),
-    minSubtotalPaise: z.number('Enter an amount.').int().min(0).max(10_000_000).default(0),
+    value: couponAmount.int('Enter a whole number.').min(1, 'Enter the discount.'),
+    maxDiscountPaise: couponAmount.min(100, 'Enter at least ₹1.').nullable().default(null),
+    minSubtotalPaise: couponAmount.min(0, 'Enter an amount.').default(0),
     startsAt: z.iso.datetime('Choose a start.'),
     endsAt: z.iso.datetime('Choose an end.').nullable().default(null),
     totalLimit: limit.nullable().default(null),

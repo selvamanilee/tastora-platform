@@ -17,7 +17,15 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type { AppName, Page, PublicRestaurantSummary, ServerToClientEvents } from '@tastora/types';
+import type {
+  AppName,
+  CurrentCart,
+  GeoPoint,
+  Order,
+  Page,
+  PublicRestaurantSummary,
+  ServerToClientEvents,
+} from '@tastora/types';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { AuthProvider, useAuth } from './auth';
@@ -208,6 +216,92 @@ export function useFavourite(restaurant: PublicRestaurantSummary, location: Loca
   return { isFavourite, isKnown: data !== undefined, toggle };
 }
 
+const CART = ['cart'];
+
+/** The signed-in person's cart. Not loaded for visitors. */
+export function useCart() {
+  const { client } = useApi();
+  const signedIn = useAuth().status === 'signed-in';
+  return useQuery({
+    queryKey: CART,
+    queryFn: ({ signal }) => client.getCart(signal),
+    enabled: signedIn,
+  });
+}
+
+/** Changes the cart and shows what it became, without loading it again. */
+export function useCartChange() {
+  const queryClient = useQueryClient();
+  return async (change: Promise<CurrentCart>): Promise<void> => {
+    const cart = await change;
+    // A copy still on its way could be from before the change.
+    await queryClient.cancelQueries({ queryKey: CART });
+    queryClient.setQueryData(CART, cart);
+    await queryClient.invalidateQueries({ queryKey: ['quote'] });
+  };
+}
+
+export function useAddresses() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['addresses'],
+    queryFn: ({ signal }) => client.listAddresses(signal),
+  });
+}
+
+export function useNearestPlace(point: GeoPoint | undefined) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['nearest-place', point],
+    queryFn: ({ signal }) => client.nearestPlace(point!, signal),
+    enabled: point !== undefined,
+  });
+}
+
+/** The bill for the cart, delivered to one address. Always fresh when the page opens. */
+export function useQuote(addressId: string | undefined) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['quote', addressId],
+    queryFn: ({ signal }) => client.getQuote(addressId!, signal),
+    enabled: addressId !== undefined,
+    staleTime: 0,
+  });
+}
+
+/** Hands a new order to its page, and forgets the cart it was made from. */
+export function useOrderPlaced() {
+  const queryClient = useQueryClient();
+  return (order: Order) => {
+    queryClient.setQueryData(['order', order.id], order);
+    queryClient.setQueryData(CART, { cart: null } satisfies CurrentCart);
+  };
+}
+
+export function useOrder(id: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['order', id],
+    queryFn: ({ signal }) => client.getOrder(id, signal),
+  });
+}
+
+export function useCoupons() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-coupons'],
+    queryFn: ({ signal }) => client.listCoupons(signal),
+  });
+}
+
+export function useCharges() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-charges'],
+    queryFn: ({ signal }) => client.getCharges(signal),
+  });
+}
+
 export function usePlatformStatus() {
   const { client } = useApi();
   return useQuery({
@@ -283,11 +377,17 @@ export function useAdminCuisines() {
 }
 
 type QueryKey =
+  | 'addresses'
+  | 'admin-charges'
+  | 'admin-coupons'
   | 'admin-cuisines'
   | 'admin-restaurants'
   | 'branches'
+  | 'cart'
   | 'menu'
+  | 'public-menu'
   | 'public-restaurant'
+  | 'quote'
   | 'restaurant'
   | 'restaurants'
   | 'reviews'

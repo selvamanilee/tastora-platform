@@ -2,10 +2,10 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 4 of 12 (customer application).** Customers choose where they are, then browse, search and
-filter the restaurants that deliver there, read menus, try sizes and extras, keep favourites and write
-reviews. Owners manage their restaurant and menu; administrators approve restaurants. The cart arrives
-in Phase 5, so nothing can be ordered yet.
+**Status: Phase 5 of 12 (cart and checkout).** Customers find restaurants that deliver to them, fill a
+cart, use coupons and place an order at a price the API works out. Owners manage their restaurant and
+menu; administrators approve restaurants, make coupons and set fees and tax rates. Payment arrives in
+Phase 6: until then an order waits for payment and the restaurant is not told about it.
 
 | App                   | Port | What it is                      |
 | --------------------- | ---- | ------------------------------- |

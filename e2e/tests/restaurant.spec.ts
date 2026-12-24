@@ -70,7 +70,10 @@ test('a restaurant goes from registration to approval', async ({ page, browser, 
   await page.getByRole('button', { name: 'Use my current location' }).click();
   await expect(page.getByLabel('Latitude')).toHaveValue('12.971900');
   await expectNoSidewaysScroll(page);
+  await page.getByLabel('Packaging charge').fill('20.50');
   await page.getByRole('button', { name: 'Add branch' }).click();
+  await expect(page.getByRole('button', { name: 'Add hours on Monday' })).toBeVisible();
+  await expect(page.getByLabel('Packaging charge')).toHaveValue('20.50');
 
   await page.getByRole('button', { name: 'Add hours on Monday' }).click();
   await page.getByLabel('Monday: opens').fill('11:00');
