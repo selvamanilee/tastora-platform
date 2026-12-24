@@ -37,6 +37,47 @@ Every request that signs in, refreshes or signs out must send `x-tastora-app`: `
 | Wrong guesses at a code     | Five, then it stops working                           |
 | Password attempts           | 10 per account and address, 50 per account, in 15 min |
 
+### Restaurants
+
+Approved restaurants are public. `:id` can be the id or the slug.
+
+| Endpoint                              | Purpose                                              |
+| ------------------------------------- | ---------------------------------------------------- |
+| `GET /restaurants`                    | Approved restaurants, in pages                       |
+| `GET /restaurants/:id`                | One restaurant, its branches, and which are open now |
+| `GET /restaurants/:id/menu?branchId=` | Its menu, including what is sold out at that branch  |
+| `GET /images/:id`                     | A picture                                            |
+
+The rest needs `restaurant:manage`, and works on the signed-in owner's own restaurant. Only
+onboarding is open to anyone signed in.
+
+| Endpoint                                                       | Purpose                                |
+| -------------------------------------------------------------- | -------------------------------------- |
+| `POST /restaurant/onboarding`                                  | Register a restaurant and become owner |
+| `GET`, `PATCH /restaurant/profile`                             | Details, status and missing steps      |
+| `PUT`, `DELETE /restaurant/profile/cover`                      | Cover picture                          |
+| `PUT /restaurant/documents/:type`                              | Supply a document                      |
+| `POST /restaurant/submit`                                      | Send for approval                      |
+| `GET`, `POST /restaurant/branches`                             | List and add branches                  |
+| `PATCH`, `DELETE /restaurant/branches/:id`                     | Change, pause or close a branch        |
+| `PUT /restaurant/branches/:id/hours`, `/holidays`              | Replace opening hours or closed dates  |
+| `PUT /restaurant/branches/:id/menu-items/:itemId/availability` | Sold out at one branch                 |
+| `GET /restaurant/menu`                                         | The whole menu                         |
+| `POST /restaurant/menu-categories`, `PATCH`, `DELETE /:id`     | Categories                             |
+| `POST /restaurant/menu-items`, `PATCH`, `DELETE /:id`          | Food items, variants and add-ons       |
+| `PUT`, `DELETE /restaurant/menu-items/:id/image`               | Food picture                           |
+
+To use a file: `POST /uploads`, `PUT` the file to the returned `url` with the same content type, then
+send `uploadId` to the endpoint that uses it. Each upload works once, within 15 minutes.
+
+| Endpoint                                                                | Permission           |
+| ----------------------------------------------------------------------- | -------------------- |
+| `GET /admin/restaurants`, `/:id`                                        | `restaurants:read`   |
+| `POST /admin/restaurants/:id/approve`, `reject`, `suspend`, `reinstate` | `restaurants:review` |
+| `PUT /admin/restaurants/:id/documents/:documentId/review`               | `restaurants:review` |
+| `POST /admin/restaurants/:id/documents/:documentId/open`                | `restaurants:review` |
+| `GET`, `POST /admin/cuisines`, `PATCH /:id`                             | `cuisines:manage`    |
+
 ## Errors
 
 Every error has the same body, defined by `ApiErrorBody` in `@tastora/types`:

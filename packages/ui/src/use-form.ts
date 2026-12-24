@@ -4,20 +4,24 @@ import { ApiError } from '@tastora/api-client';
 import { type ChangeEvent, type PointerEvent, type SubmitEvent, useRef, useState } from 'react';
 import type { z } from 'zod';
 
-type Values = Record<string, string>;
+type Values = Record<string, unknown>;
+type TextKey<V> = { [K in keyof V]: V[K] extends string ? K : never }[keyof V] & string;
 
 /**
  * Form state checked by a schema from `@tastora/schemas`, the same one the API applies.
+ * `prepare` turns what was typed into what the schema expects, such as text into a number.
  * A field is checked when the person leaves it, and its message goes as soon as they edit it.
  */
 export function useForm<V extends Values, Output>({
   schema,
   initial,
+  prepare = (values) => values,
   onSubmit,
   errorFields = {},
 }: {
   schema: z.ZodType<Output>;
   initial: V;
+  prepare?: (values: V) => unknown;
   onSubmit: (values: Output) => Promise<void>;
   /** API error codes that belong beside a field rather than above the form. */
   errorFields?: Record<string, keyof V & string>;
@@ -29,20 +33,28 @@ export function useForm<V extends Values, Output>({
   const pressingButton = useRef(false);
 
   const findErrors = (): Partial<Record<string, string>> => {
-    const result = schema.safeParse(values);
+    const result = schema.safeParse(prepare(values));
     const found: Partial<Record<string, string>> = {};
-    for (const issue of result.error?.issues ?? []) found[String(issue.path[0])] ??= issue.message;
+    for (const issue of result.error?.issues ?? []) found[issue.path.join('.')] ??= issue.message;
     return found;
   };
 
-  const field = (name: keyof V & string) => ({
+  const setValue = <K extends keyof V & string>(name: K, value: V[K]) => {
+    setValues((current) => ({ ...current, [name]: value }));
+    // Entries of a list are reported as `name.0.price`.
+    setErrors((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([key]) => key !== name && !key.startsWith(`${name}.`)),
+      ),
+    );
+  };
+
+  const field = (name: TextKey<V>) => ({
     name,
-    value: values[name],
+    value: values[name] as string,
     error: errors[name],
-    onChange: (event: ChangeEvent<HTMLInputElement>) => {
-      setValues((current) => ({ ...current, [name]: event.target.value }));
-      setErrors((current) => ({ ...current, [name]: undefined }));
-    },
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      setValue(name, event.target.value as V[TextKey<V>]),
     onBlur: () => {
       // A new message moves the layout. Mid-press, that slides the button away from the pointer and
       // the click is lost. Submitting checks every field anyway.
@@ -62,7 +74,7 @@ export function useForm<V extends Values, Output>({
     };
 
     setFormError(undefined);
-    const parsed = schema.safeParse(values);
+    const parsed = schema.safeParse(prepare(values));
     if (!parsed.success) {
       showErrors(findErrors());
       return;
@@ -83,6 +95,10 @@ export function useForm<V extends Values, Output>({
 
   return {
     field,
+    values,
+    setValue,
+    /** The message for anything without its own `field`. */
+    errorFor: (path: string) => errors[path],
     pending,
     formError,
     // `post` keeps passwords out of the address bar if someone submits before scripts load.

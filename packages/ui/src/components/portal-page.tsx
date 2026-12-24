@@ -8,7 +8,7 @@ import { ButtonLink } from './button';
 import { SystemStatus } from './system-status';
 import { Wordmark } from './wordmark';
 
-/** Front page of the partner and delivery portals until onboarding arrives. */
+/** Public front page of the partner and delivery portals. */
 export function PortalPage({
   product,
   tone,
@@ -20,7 +20,8 @@ export function PortalPage({
   tone: Tone;
   headline: string;
   description: string;
-  signedInMessage: string;
+  /** For portals that have nothing to show a signed-in person yet. */
+  signedInMessage?: string;
 }) {
   const auth = useAuth();
   return (
@@ -41,7 +42,7 @@ export function PortalPage({
                 Create an account
               </ButtonLink>
             )}
-            {auth.status === 'signed-in' && (
+            {auth.status === 'signed-in' && signedInMessage && (
               <p className="max-w-xl text-lg font-semibold">{signedInMessage}</p>
             )}
           </div>

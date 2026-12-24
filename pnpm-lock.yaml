@@ -23,6 +23,9 @@ importers:
       '@tastora/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@tastora/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@tastora/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -312,6 +315,12 @@ importers:
       '@tastora/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@tastora/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@tastora/types':
+        specifier: workspace:*
+        version: link:../../packages/types
       '@tastora/ui':
         specifier: workspace:*
         version: link:../../packages/ui

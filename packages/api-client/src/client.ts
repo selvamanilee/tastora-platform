@@ -1,25 +1,61 @@
 import {
+  adminCuisineListSchema,
+  adminCuisineSchema,
+  type AdminRestaurantListQuery,
+  adminRestaurantPageSchema,
+  adminRestaurantSchema,
   apiErrorSchema,
   authResultSchema,
+  type BranchInput,
+  branchListSchema,
+  branchResponseSchema,
+  type CreateCuisineInput,
+  type CreateRestaurantInput,
+  createUploadSchema,
   cuisineListSchema,
   currentUserSchema,
+  documentLinkSchema,
   type LoginInput,
+  type MenuCategoryInput,
+  menuCategoryResponseSchema,
+  type MenuItemInput,
+  menuItemResponseSchema,
+  menuResponseSchema,
   otpSentSchema,
+  ownRestaurantSchema,
   platformStatusSchema,
+  type ReasonInput,
   type RegisterInput,
+  type ReviewDocumentInput,
   type SendOtpInput,
   sessionListSchema,
+  type SetHolidaysInput,
+  type SetHoursInput,
   type SetRolesInput,
+  type UpdateBranchInput,
+  type UpdateCuisineInput,
+  type UpdateMenuItemInput,
   type UpdateProfileInput,
+  type UpdateRestaurantInput,
+  uploadTicketSchema,
   type UserListQuery,
   userPageSchema,
   userSummarySchema,
   type VerifyOtpInput,
 } from '@tastora/schemas';
-import { APP_HEADER, type AppName, type AuthResult, type CurrentUser } from '@tastora/types';
+import {
+  APP_HEADER,
+  type AppName,
+  type AuthResult,
+  type CurrentUser,
+  type DocumentType,
+  type UploadKind,
+} from '@tastora/types';
 import { z } from 'zod';
 
 const TIMEOUT_MS = 10_000;
+/** Long enough for the largest file on a slow phone connection. */
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 export class ApiError extends Error {
   constructor(
@@ -150,6 +186,45 @@ export function createApiClient(baseUrl: string, app: AppName) {
     return refreshing;
   }
 
+  /** Sends a file to the storage and returns the id that attaches it to something. */
+  async function upload(kind: UploadKind, file: File): Promise<string> {
+    const input = { kind, contentType: file.type, sizeBytes: file.size };
+    const checked = createUploadSchema.safeParse(input);
+    if (!checked.success) throw new ApiError('INVALID_FILE', checked.error.issues[0]!.message);
+
+    const { url, uploadId } = await sendAsUser('/uploads', {
+      method: 'POST',
+      body: input,
+      schema: uploadTicketSchema,
+    });
+    let stored = false;
+    try {
+      const response = await fetch(url, {
+        method: 'PUT',
+        body: file,
+        headers: { 'content-type': file.type },
+        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      });
+      stored = response.ok;
+    } catch {
+      // Reported below, like a refusal.
+    }
+    if (!stored) {
+      throw new ApiError(
+        'UPLOAD_FAILED',
+        'The file didn’t upload. Check your connection and try again.',
+      );
+    }
+    return uploadId;
+  }
+
+  const save = <T>(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    schema: z.ZodType<T>,
+    body?: unknown,
+  ) => sendAsUser(path, { method, schema, body });
+
   const signInWith = async (path: string, body: unknown) =>
     keep(await send(path, { method: 'POST', body, schema: authResultSchema }));
 
@@ -174,6 +249,7 @@ export function createApiClient(baseUrl: string, app: AppName) {
       onSessionEnded = handler;
     },
 
+    getCurrentUser: () => sendAsUser('/auth/me', { schema: currentUserSchema }),
     updateProfile: (input: UpdateProfileInput) =>
       sendAsUser('/auth/me', { method: 'PATCH', body: input, schema: currentUserSchema }),
     linkPhone: (input: VerifyOtpInput) =>
@@ -194,5 +270,99 @@ export function createApiClient(baseUrl: string, app: AppName) {
         body: input,
         schema: userSummarySchema,
       }),
+
+    imageUrl: (id: string) => new URL(`/api/v1/images/${id}`, baseUrl).href,
+
+    registerRestaurant: (input: CreateRestaurantInput) =>
+      save('POST', '/restaurant/onboarding', ownRestaurantSchema, input),
+    getRestaurant: (signal?: AbortSignal) =>
+      sendAsUser('/restaurant/profile', { schema: ownRestaurantSchema, signal }),
+    updateRestaurant: (input: UpdateRestaurantInput) =>
+      save('PATCH', '/restaurant/profile', ownRestaurantSchema, input),
+    setCover: async (file: File) =>
+      save('PUT', '/restaurant/profile/cover', ownRestaurantSchema, {
+        uploadId: await upload('image', file),
+      }),
+    removeCover: () => save('DELETE', '/restaurant/profile/cover', ownRestaurantSchema),
+    setDocument: async (type: DocumentType, file: File) =>
+      save('PUT', `/restaurant/documents/${type}`, ownRestaurantSchema, {
+        uploadId: await upload('document', file),
+        fileName: file.name.slice(-120),
+      }),
+    submitRestaurant: () => save('POST', '/restaurant/submit', ownRestaurantSchema),
+
+    listBranches: (signal?: AbortSignal) =>
+      sendAsUser('/restaurant/branches', { schema: branchListSchema, signal }),
+    createBranch: (input: BranchInput) =>
+      save('POST', '/restaurant/branches', branchResponseSchema, input),
+    updateBranch: (id: string, input: UpdateBranchInput) =>
+      save('PATCH', `/restaurant/branches/${id}`, branchResponseSchema, input),
+    removeBranch: (id: string) => save('DELETE', `/restaurant/branches/${id}`, nothing),
+    setHours: (id: string, input: SetHoursInput) =>
+      save('PUT', `/restaurant/branches/${id}/hours`, branchResponseSchema, input),
+    setHolidays: (id: string, input: SetHolidaysInput) =>
+      save('PUT', `/restaurant/branches/${id}/holidays`, branchResponseSchema, input),
+    setBranchAvailability: (id: string, itemId: string, isAvailable: boolean) =>
+      save(
+        'PUT',
+        `/restaurant/branches/${id}/menu-items/${itemId}/availability`,
+        branchResponseSchema,
+        { isAvailable },
+      ),
+
+    getMenu: (signal?: AbortSignal) =>
+      sendAsUser('/restaurant/menu', { schema: menuResponseSchema, signal }),
+    createCategory: (input: MenuCategoryInput) =>
+      save('POST', '/restaurant/menu-categories', menuCategoryResponseSchema, input),
+    renameCategory: (id: string, input: MenuCategoryInput) =>
+      save('PATCH', `/restaurant/menu-categories/${id}`, menuCategoryResponseSchema, input),
+    removeCategory: (id: string) => save('DELETE', `/restaurant/menu-categories/${id}`, nothing),
+    createMenuItem: (input: MenuItemInput) =>
+      save('POST', '/restaurant/menu-items', menuItemResponseSchema, input),
+    updateMenuItem: (id: string, input: UpdateMenuItemInput) =>
+      save('PATCH', `/restaurant/menu-items/${id}`, menuItemResponseSchema, input),
+    removeMenuItem: (id: string) => save('DELETE', `/restaurant/menu-items/${id}`, nothing),
+    setMenuItemImage: async (id: string, file: File) =>
+      save('PUT', `/restaurant/menu-items/${id}/image`, menuItemResponseSchema, {
+        uploadId: await upload('image', file),
+      }),
+    removeMenuItemImage: (id: string) =>
+      save('DELETE', `/restaurant/menu-items/${id}/image`, menuItemResponseSchema),
+
+    listAdminRestaurants: (query: AdminRestaurantListQuery, signal?: AbortSignal) => {
+      const { status, search, page, pageSize } = query;
+      const params = new URLSearchParams({ search, page: `${page}`, pageSize: `${pageSize}` });
+      if (status) params.set('status', status);
+      return sendAsUser(`/admin/restaurants?${params}`, {
+        schema: adminRestaurantPageSchema,
+        signal,
+      });
+    },
+    getAdminRestaurant: (id: string, signal?: AbortSignal) =>
+      sendAsUser(`/admin/restaurants/${id}`, { schema: adminRestaurantSchema, signal }),
+    approveRestaurant: (id: string) =>
+      save('POST', `/admin/restaurants/${id}/approve`, adminRestaurantSchema),
+    rejectRestaurant: (id: string, input: ReasonInput) =>
+      save('POST', `/admin/restaurants/${id}/reject`, adminRestaurantSchema, input),
+    suspendRestaurant: (id: string, input: ReasonInput) =>
+      save('POST', `/admin/restaurants/${id}/suspend`, adminRestaurantSchema, input),
+    reinstateRestaurant: (id: string) =>
+      save('POST', `/admin/restaurants/${id}/reinstate`, adminRestaurantSchema),
+    reviewDocument: (id: string, documentId: string, input: ReviewDocumentInput) =>
+      save(
+        'PUT',
+        `/admin/restaurants/${id}/documents/${documentId}/review`,
+        adminRestaurantSchema,
+        input,
+      ),
+    openDocument: (id: string, documentId: string) =>
+      save('POST', `/admin/restaurants/${id}/documents/${documentId}/open`, documentLinkSchema),
+
+    listAdminCuisines: (signal?: AbortSignal) =>
+      sendAsUser('/admin/cuisines', { schema: adminCuisineListSchema, signal }),
+    createCuisine: (input: CreateCuisineInput) =>
+      save('POST', '/admin/cuisines', adminCuisineSchema, input),
+    updateCuisine: (id: string, input: UpdateCuisineInput) =>
+      save('PATCH', `/admin/cuisines/${id}`, adminCuisineSchema, input),
   };
 }

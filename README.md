@@ -2,8 +2,9 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 2 of 12 (accounts).** People can register, sign in by email or phone, and manage their
-sessions. Administrators can manage roles. There are no restaurants or orders yet.
+**Status: Phase 3 of 12 (restaurants).** Owners can register a restaurant, add branches, hours, documents
+and a menu, and send it for approval. Administrators review restaurants and manage cuisines. Approved
+restaurants are public through the API; customer pages arrive in Phase 4. There are no orders yet.
 
 | App                   | Port | What it is                      |
 | --------------------- | ---- | ------------------------------- |
@@ -21,10 +22,11 @@ You need Node 22.12 or later, pnpm 10 (`corepack enable`), and Podman with a Com
 ```bash
 cp .env.example .env
 pnpm install
-pnpm services:up   # PostgreSQL and Redis in Podman
+pnpm services:up   # PostgreSQL, Redis and file storage in Podman
 pnpm turbo run build --filter=@tastora/config
 pnpm db:migrate
 pnpm db:seed
+pnpm storage:setup # creates the storage bucket
 pnpm dev           # every app, the API and the worker, with reload
 ```
 
@@ -48,7 +50,7 @@ start the web apps.
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test
-pnpm test:integration   # needs PostgreSQL and Redis
+pnpm test:integration   # needs PostgreSQL, Redis and storage
 pnpm test:e2e           # needs everything running
 ```
 

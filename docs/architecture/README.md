@@ -66,7 +66,42 @@ real client state, the cart, in Phase 5.
 - Pages are guarded in the browser with `<RequireAuth>`. That is for convenience; the API protects
   the data.
 
+## Restaurants
+
+- **One restaurant per account**, with any number of branches. Registering makes the person a
+  `restaurant_owner`, which only ever covers their own restaurant.
+- **Owner endpoints never take a restaurant id.** They start from the signed-in person's restaurant
+  and look everything else up inside it. Someone else's data reads as not found.
+- **The menu belongs to the restaurant.** Each branch can mark items as sold out.
+- **Status:** `draft` or `rejected` → `in_review` → `approved` or `rejected`; `approved` ↔ `suspended`.
+  Approval needs every document verified and every setup step still complete.
+- **What was reviewed is locked** once submitted: name, FSSAI number, GSTIN and documents. The menu,
+  branches, description, cuisines and cover stay editable.
+- **One rule decides what is public**: `discoverable` in `restaurants/public.service.ts`. Every public
+  query must include it.
+- **Money** is whole paise. **Hours** are minutes after midnight in India time, and may run past
+  midnight. A holiday cancels what opens on that date.
+- Branches, categories and items are hidden rather than deleted, because orders will refer to them.
+
+## Files
+
+The bucket is private. A browser asks the API for a signed link and uploads straight to `pending/`;
+the storage enforces the size and type that were signed. When the file is used, the API checks what
+it really contains:
+
+- Pictures are decoded and written again as WebP, at most 1600 pixels wide. This removes location
+  data. `GET /images/:id` serves them, with no expiry, because a new picture gets a new id.
+- Documents must start with the right signature for their type. They are not scanned for viruses.
+  Only administrators can open them, as downloads through a link that lasts a minute, and each
+  opening is recorded.
+
+Unused uploads expire after a day.
+
 ## Known limits
+
+- The `restaurant_staff` role exists but opens nothing yet. Only owners can use the portal.
+- Reviewed details cannot be changed after approval, even by support. An expired licence needs a way
+  to be replaced before launch.
 
 - There is no email provider, so email addresses are not verified and a forgotten password cannot be
   reset. People with a linked phone can still sign in with a code.

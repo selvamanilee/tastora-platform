@@ -6,12 +6,11 @@ const PORTALS = [
   { name: 'Delivery', url: 'http://localhost:3003' },
 ];
 
-test('customer home shows the cuisines stored in the database', async ({ page, request }) => {
-  const response = await request.get('http://localhost:3001/api/v1/cuisines');
-  const cuisines: { name: string }[] = await response.json();
-  expect(cuisines.length).toBeGreaterThan(0);
-
+test('customer home shows the cuisines stored in the database', async ({ page }) => {
+  const loaded = page.waitForResponse('**/api/v1/cuisines');
   await page.goto(CUSTOMER);
+  const cuisines: { name: string }[] = await (await loaded).json();
+  expect(cuisines.length).toBeGreaterThan(0);
   await expect(page.getByRole('region', { name: 'Cuisines' }).getByRole('listitem')).toHaveText(
     cuisines.map((c) => c.name),
   );

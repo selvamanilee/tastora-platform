@@ -1,6 +1,5 @@
-import { AccountLink, RequireAuth, Wordmark } from '@tastora/ui';
+import { AccountLink, AppNav, RequireAuth, Wordmark } from '@tastora/ui';
 import type { ReactNode } from 'react';
-import { StaffNav } from '@/components/staff-nav';
 
 /** Every page in this group needs a signed-in member of staff. */
 export default function StaffLayout({ children }: { children: ReactNode }) {
@@ -12,7 +11,14 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             <Wordmark product="Admin" />
             <AccountLink />
           </div>
-          <StaffNav />
+          <AppNav
+            links={[
+              { href: '/', label: 'Status' },
+              { href: '/restaurants', label: 'Restaurants', permission: 'restaurants:read' },
+              { href: '/cuisines', label: 'Cuisines', permission: 'cuisines:manage' },
+              { href: '/users', label: 'Users', permission: 'users:read' },
+            ]}
+          />
         </div>
       </header>
       <main className="px-5 py-10 sm:px-10">

@@ -1,4 +1,5 @@
 export * from './auth';
 export * from './platform';
+export * from './money';
 export * from './opening-hours';
 export * from './restaurant';

@@ -39,6 +39,12 @@ export const clearLimits = () =>
   });
 
 export async function register(page: Page, site: string, name: string, email: string) {
+  // Each person signs up from their own address. Otherwise one run would use up the sign-ups the API
+  // allows an address in a minute. It believes this header only from this machine.
+  const address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
+  await page.route('**/api/v1/auth/register', (route) =>
+    route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': address } }),
+  );
   await page.goto(`${site}/register`);
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Email').fill(email);

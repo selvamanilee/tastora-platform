@@ -1,6 +1,6 @@
 'use client';
 
-import type { UserListQuery } from '@tastora/schemas';
+import type { AdminRestaurantListQuery, UserListQuery } from '@tastora/schemas';
 import {
   keepPreviousData,
   QueryClient,
@@ -98,10 +98,90 @@ export function useUsers(query: UserListQuery) {
   });
 }
 
-/** Re-reads everything whose key starts with `key`. */
+export function useRestaurant() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['restaurant'],
+    queryFn: ({ signal }) => client.getRestaurant(signal),
+  });
+}
+
+export function useBranches() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['branches'],
+    queryFn: ({ signal }) => client.listBranches(signal),
+  });
+}
+
+export function useMenu() {
+  const { client } = useApi();
+  return useQuery({ queryKey: ['menu'], queryFn: ({ signal }) => client.getMenu(signal) });
+}
+
+export function useAdminRestaurants(query: AdminRestaurantListQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-restaurants', 'list', query],
+    queryFn: ({ signal }) => client.listAdminRestaurants(query, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAdminRestaurant(id: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-restaurants', 'one', id],
+    queryFn: ({ signal }) => client.getAdminRestaurant(id, signal),
+  });
+}
+
+export function useAdminCuisines() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-cuisines'],
+    queryFn: ({ signal }) => client.listAdminCuisines(signal),
+  });
+}
+
+type QueryKey =
+  | 'admin-cuisines'
+  | 'admin-restaurants'
+  | 'branches'
+  | 'menu'
+  | 'restaurant'
+  | 'sessions'
+  | 'users';
+
+/** Re-reads everything whose key starts with one of `keys`. */
 export function useInvalidate() {
   const queryClient = useQueryClient();
-  return (key: 'sessions' | 'users') => queryClient.invalidateQueries({ queryKey: [key] });
+  return (...keys: QueryKey[]) =>
+    Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+}
+
+/** One thing a button does: whether it is running, and why it failed last time. */
+export function useAction() {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+
+  /** Resolves to whether it worked. */
+  async function run(work: () => Promise<unknown>): Promise<boolean> {
+    if (pending) return false;
+    setPending(true);
+    setError(undefined);
+    try {
+      await work();
+      return true;
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Something went wrong. Try again.');
+      return false;
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return { run, pending, error };
 }
 
 export type LiveConnectionState = 'connecting' | 'connected' | 'disconnected';

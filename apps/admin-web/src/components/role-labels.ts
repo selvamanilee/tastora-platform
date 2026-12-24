@@ -5,9 +5,12 @@ export const ROLE_LABELS: Record<Role, { name: string; description: string }> = 
   restaurant_owner: { name: 'Restaurant owner', description: 'Runs a restaurant and its branches' },
   restaurant_staff: { name: 'Restaurant staff', description: 'Works in a restaurant branch' },
   delivery_partner: { name: 'Delivery partner', description: 'Collects and delivers orders' },
-  support_agent: { name: 'Support agent', description: 'Can see users, but not change them' },
+  support_agent: {
+    name: 'Support agent',
+    description: 'Can see users and restaurants, but not change them',
+  },
   admin: {
     name: 'Administrator',
-    description: 'Manages users and their roles',
+    description: 'Approves restaurants, and manages cuisines and roles',
   },
 };

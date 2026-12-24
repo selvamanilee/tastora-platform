@@ -23,11 +23,17 @@ the root `.env`. The default database password is for local use only.
 
 ## Settings that production needs
 
-| Variable       | Notes                                                                                                                                    |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`     | `production`. Cookies are then sent only over HTTPS                                                                                      |
-| `AUTH_SECRET`  | `openssl rand -base64 48`. The API refuses to start with the example. Changing it cancels access tokens and codes; people stay signed in |
-| `SMS_PROVIDER` | `disabled` until a real provider is added in `apps/api/src/sms`. `console` is refused                                                    |
+| Variable       | Notes                                                                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`     | `production`. Cookies are then sent only over HTTPS                                                                                                         |
+| `AUTH_SECRET`  | `openssl rand -base64 48`. The API refuses to start with the example. Changing it cancels access tokens and codes; people stay signed in                    |
+| `SMS_PROVIDER` | `disabled` until a real provider is added in `apps/api/src/sms`. `console` is refused                                                                       |
+| `STORAGE_*`    | Any S3-compatible service, such as Amazon S3 or Cloudflare R2. Set `STORAGE_PUBLIC_ENDPOINT` only if browsers reach it at another address than the API does |
+
+Keep the bucket private, with versioning off. The key needs to read, write and delete objects. Run
+`node dist/cli/setup-storage.js` once with a key that may also change the bucket, and again whenever
+`CORS_ORIGINS` changes: it creates the bucket, lets the web apps upload to it, and expires unused
+uploads. Compose does this in `migrate`. The SeaweedFS container is for local use.
 
 Create the first administrator from a shell on the server, after registering the account:
 

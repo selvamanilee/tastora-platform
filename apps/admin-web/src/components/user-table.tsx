@@ -3,31 +3,22 @@
 import { useAuth, useUsers } from '@tastora/api-client/react';
 import type { UserSummary } from '@tastora/types';
 import { Button, ProblemNotice, Skeleton, TextField } from '@tastora/ui';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Pager } from './pager';
 import { ROLE_LABELS } from './role-labels';
 import { RolesDialog } from './roles-dialog';
+import { useSearch } from './use-search';
 
 const PAGE_SIZE = 20;
-const SEARCH_DELAY_MS = 300;
 
 export function UserTable() {
   const auth = useAuth();
-  const [text, setText] = useState('');
-  const [query, setQuery] = useState({ search: '', page: 1 });
+  const { text, setText, search, page, setPage } = useSearch();
   const [editing, setEditing] = useState<UserSummary>();
-  const { data, error, isFetching, refetch } = useUsers({ ...query, pageSize: PAGE_SIZE });
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const search = text.trim();
-      setQuery((current) => (current.search === search ? current : { search, page: 1 }));
-    }, SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [text]);
+  const { data, error, isFetching, refetch } = useUsers({ search, page, pageSize: PAGE_SIZE });
 
   if (auth.status !== 'signed-in') return null;
   const canEdit = auth.user.permissions.includes('users:manage-roles');
-  const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
 
   return (
     <>
@@ -56,7 +47,7 @@ export function UserTable() {
           </div>
         ) : data.items.length === 0 ? (
           <div>
-            <p>No one matches “{query.search}”.</p>
+            <p>No one matches “{search}”.</p>
             <Button variant="link" onClick={() => setText('')}>
               Clear search
             </Button>
@@ -117,30 +108,13 @@ export function UserTable() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-4">
-              <p aria-live="polite">
-                {data.total} {data.total === 1 ? 'user' : 'users'}
-                {lastPage > 1 && `, page ${query.page} of ${lastPage}`}
-              </p>
-              {lastPage > 1 && (
-                <>
-                  <Button
-                    variant="outline"
-                    disabled={query.page <= 1}
-                    onClick={() => setQuery({ ...query, page: query.page - 1 })}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={query.page >= lastPage}
-                    onClick={() => setQuery({ ...query, page: query.page + 1 })}
-                  >
-                    Next
-                  </Button>
-                </>
-              )}
-            </div>
+            <Pager
+              total={data.total}
+              page={page}
+              pageSize={PAGE_SIZE}
+              noun="user"
+              onPage={setPage}
+            />
           </>
         )}
       </div>
