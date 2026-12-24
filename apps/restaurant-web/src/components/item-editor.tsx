@@ -4,12 +4,16 @@ import { useAction, useApi, useInvalidate, useMenu } from '@tastora/api-client/r
 import { menuItemSchema, parseRupees, toRupeeText } from '@tastora/schemas';
 import { FOOD_TYPES, type FoodType, type MenuCategory, type MenuItem } from '@tastora/types';
 import {
+  ActionError,
+  BackLink,
   Button,
   ButtonLink,
   Dialog,
   FoodMark,
+  PageTitle,
   ProblemNotice,
   QueryView,
+  Section,
   SelectField,
   TextArea,
   TextField,
@@ -18,7 +22,6 @@ import {
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { type OptionRow, OptionRows } from './option-rows';
-import { ActionError, BackLink, PageTitle, Section } from './parts';
 import { PictureSetting } from './picture-setting';
 
 const FOOD_LABEL: Record<FoodType, string> = { veg: 'Veg', egg: 'Egg', non_veg: 'Non-veg' };

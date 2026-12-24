@@ -33,10 +33,13 @@ export class ReviewsService {
       where: { restaurantId_userId: { restaurantId, userId } },
       include: withAuthor,
     });
-    return { review: review && toReview(review) };
+    return {
+      review: review && toReview(review),
+      canReview: review !== null || (await this.hasEaten(userId, restaurantId)),
+    };
   }
 
-  /** A verified phone number makes each opinion cost something, until orders can prove a visit. */
+  /** From people who had an order delivered. Older reviews can still be changed. */
   async save(user: CurrentUser, restaurantId: string, input: ReviewInput): Promise<OwnReview> {
     const { ownerId } = await this.findRestaurant(restaurantId);
     if (ownerId === user.id) {
@@ -46,11 +49,11 @@ export class ReviewsService {
         'You can’t review your own restaurant.',
       );
     }
-    if (!user.phone) {
+    if (!(await this.getOwn(user.id, restaurantId)).canReview) {
       throw new ApiException(
         HttpStatus.FORBIDDEN,
-        'PHONE_REQUIRED',
-        'Add a mobile number to your account to write a review.',
+        'ORDER_REQUIRED',
+        'You can review this restaurant once an order from it has been delivered.',
       );
     }
     const review = await this.prisma.review.upsert({
@@ -59,11 +62,16 @@ export class ReviewsService {
       update: input,
       include: withAuthor,
     });
-    return { review: toReview(review) };
+    return { review: toReview(review), canReview: true };
   }
 
   async remove(userId: string, restaurantId: string): Promise<void> {
     await this.prisma.review.deleteMany({ where: { restaurantId, userId } });
+  }
+
+  private async hasEaten(userId: string, restaurantId: string): Promise<boolean> {
+    const where = { customerId: userId, status: 'delivered', branch: { restaurantId } } as const;
+    return (await this.prisma.order.count({ where })) > 0;
   }
 
   private async findRestaurant(id: string): Promise<{ ownerId: string }> {

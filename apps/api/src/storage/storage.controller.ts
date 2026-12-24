@@ -27,7 +27,7 @@ export class StorageController {
   ) {}
 
   @Post('uploads')
-  @RequirePermission('restaurant:manage')
+  @RequirePermission('restaurant:manage', 'delivery:work')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Get a link to upload one file to',

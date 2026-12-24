@@ -1,8 +1,8 @@
 'use client';
 
 import { UPLOAD_RULES, type UploadKind } from '@tastora/types';
-import { Button } from '@tastora/ui';
 import { type ComponentProps, useRef } from 'react';
+import { Button } from './button';
 
 /** A button that asks for one file and hands it over. */
 export function FileButton({

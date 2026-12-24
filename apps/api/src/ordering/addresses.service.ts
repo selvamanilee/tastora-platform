@@ -1,11 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type { AddressInput } from '@tastora/schemas';
+import { type AddressInput, metersBetween } from '@tastora/schemas';
 import type { Address } from '@tastora/types';
 import { ApiException } from '../common/api-exception';
 import { PrismaService } from '../database/prisma.service';
 import type { Address as AddressRow } from '../generated/prisma/client';
 import { notFound } from '../restaurants/restaurant-access.service';
-import { metersBetween } from './distance';
 
 const MAX_ADDRESSES = 20;
 /** Wide, because known positions of PIN codes are approximate. */

@@ -3,12 +3,16 @@
 import { useAction, useApi, useBranches, useInvalidate, useMenu } from '@tastora/api-client/react';
 import type { Branch, MenuItem } from '@tastora/types';
 import {
+  ActionError,
+  BackLink,
   Button,
   ButtonLink,
   Dialog,
   FoodMark,
+  PageTitle,
   ProblemNotice,
   QueryView,
+  Section,
   Switch,
 } from '@tastora/ui';
 import { useRouter } from 'next/navigation';
@@ -17,7 +21,6 @@ import { BranchForm } from './branch-form';
 import { HolidayEditor } from './holiday-editor';
 import { HoursEditor } from './hours-editor';
 import { OrdersSwitch } from './orders-switch';
-import { ActionError, BackLink, PageTitle, Section } from './parts';
 
 export function BranchEditor({ id }: { id: string }) {
   const query = useBranches();

@@ -21,8 +21,9 @@ export const REQUIRED_PERMISSION = 'access:permission';
 /** Opens an endpoint to everyone. Without it, every endpoint needs a signed-in user. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
-export const RequirePermission = (permission: Permission) =>
-  SetMetadata(REQUIRED_PERMISSION, permission);
+/** With several, any one of them is enough. */
+export const RequirePermission = (...permissions: [Permission, ...Permission[]]) =>
+  SetMetadata(REQUIRED_PERMISSION, permissions);
 
 /** The signed-in user and session. Not usable on `@Public()` endpoints. */
 export const Auth = createParamDecorator((_: unknown, context: ExecutionContext): Principal => {

@@ -80,6 +80,7 @@ model User {
   reconciliationRuns ReconciliationRun[]
   orderChanges       OrderStatusChange[]
   notifications      Notification[]
+  deliveryPartner    DeliveryPartner?
 
   @@index([createdAt])
   @@map("users")
@@ -578,8 +579,11 @@ enum OrderStatus {
   preparing
   /// Cooked and packed, waiting to be collected.
   ready
-  /// Handed to whoever delivers it.
+  /// With the delivery partner, on its way to the customer.
   picked_up
+  delivered
+  /// Collected, but it could not be handed over.
+  undelivered
   /// Never accepted: the restaurant said no, or did not answer.
   rejected
   cancelled
@@ -634,11 +638,12 @@ model Order {
   history       OrderStatusChange[]
   notifications Notification[]
 
-  customer   User              @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  branch     RestaurantBranch  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customer   User                 @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branch     RestaurantBranch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
   items      OrderItem[]
   redemption CouponRedemption?
   payments   Payment[]
+  deliveries DeliveryAssignment[]
 
   @@unique([customerId, idempotencyKey])
   @@index([status, createdAt])
@@ -650,6 +655,8 @@ model Order {
 enum OrderActor {
   customer
   restaurant
+  /// The delivery partner.
+  rider
   /// Tastora itself, such as when the time to answer runs out.
   system
 
@@ -663,6 +670,10 @@ enum OrderStopReason {
   other
   /// The restaurant did not answer in time.
   no_answer
+  /// Why a delivery partner could not hand an order over.
+  unreachable
+  wrong_address
+  refused
 
   @@map("order_stop_reason")
 }
@@ -687,6 +698,7 @@ model OrderStatusChange {
 enum NotificationAudience {
   customer
   partner
+  delivery
 
   @@map("notification_audience")
 }
@@ -949,4 +961,154 @@ model ReconciliationIssue {
 
   @@index([runId])
   @@map("reconciliation_issues")
+}
+
+/// The same steps as a restaurant's.
+enum DeliveryPartnerStatus {
+  draft
+  in_review
+  approved
+  rejected
+  suspended
+
+  @@map("delivery_partner_status")
+}
+
+enum Vehicle {
+  bicycle
+  motorbike
+  scooter
+
+  @@map("vehicle")
+}
+
+enum DeliveryDocumentType {
+  photo_id
+  driving_licence
+  vehicle_registration
+
+  @@map("delivery_document_type")
+}
+
+model DeliveryPartner {
+  id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String                @unique @map("user_id") @db.Uuid
+  status        DeliveryPartnerStatus @default(draft)
+  statusReason  String?               @map("status_reason")
+  vehicle       Vehicle
+  /// The registration number. Null for a bicycle.
+  vehicleNumber String?               @map("vehicle_number")
+  submittedAt   DateTime?             @map("submitted_at") @db.Timestamptz(3)
+  /// Wants offers. They also need a recent location.
+  isOnline      Boolean               @default(false) @map("is_online")
+  /// In a row. Too many, and Tastora switches the partner off.
+  missedOffers  Int                   @default(0) @map("missed_offers")
+  /// Kept only while online or delivering.
+  latitude      Float?
+  longitude     Float?
+  locatedAt     DateTime?             @map("located_at") @db.Timestamptz(3)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents   DeliveryDocument[]
+  assignments DeliveryAssignment[]
+
+  @@index([status, submittedAt])
+  @@index([isOnline, locatedAt])
+  @@map("delivery_partners")
+}
+
+model DeliveryDocument {
+  id         String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  partnerId  String               @map("partner_id") @db.Uuid
+  type       DeliveryDocumentType
+  fileId     String               @map("file_id") @db.Uuid
+  fileName   String               @map("file_name")
+  status     DocumentStatus       @default(pending)
+  note       String?
+  uploadedAt DateTime             @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+
+  partner DeliveryPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@unique([partnerId, type])
+  @@map("delivery_documents")
+}
+
+enum DeliveryStatus {
+  /// Waiting for the partner's answer until `expiresAt`.
+  offered
+  accepted
+  picked_up
+  delivered
+  /// Collected, but not handed over.
+  undelivered
+  declined
+  /// Not answered in time.
+  expired
+  /// Accepted, then given up before collecting.
+  released
+  /// The order was stopped.
+  cancelled
+
+  @@map("delivery_status")
+}
+
+/// One partner's part in one order. At most one is open for each order and for each partner: the
+/// migration has the partial indexes, which Prisma cannot describe.
+model DeliveryAssignment {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String         @map("order_id") @db.Uuid
+  partnerId      String         @map("partner_id") @db.Uuid
+  status         DeliveryStatus @default(offered)
+  /// What the trip pays. Fixed when it is offered.
+  payPaise       Int            @map("pay_paise")
+  /// What the partner got for it, once it is over.
+  earnedPaise    Int            @default(0) @map("earned_paise")
+  /// Four digits that the customer gives at the door.
+  code           String
+  offeredAt      DateTime       @default(now()) @map("offered_at") @db.Timestamptz(3)
+  expiresAt      DateTime       @map("expires_at") @db.Timestamptz(3)
+  acceptedAt     DateTime?      @map("accepted_at") @db.Timestamptz(3)
+  pickedUpAt     DateTime?      @map("picked_up_at") @db.Timestamptz(3)
+  endedAt        DateTime?      @map("ended_at") @db.Timestamptz(3)
+  /// Cash taken from the customer, which the partner owes to Tastora.
+  collectedPaise Int            @default(0) @map("collected_paise")
+
+  order     Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  partner   DeliveryPartner    @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  locations DeliveryLocation[]
+
+  @@index([orderId])
+  @@index([partnerId, endedAt])
+  @@index([status, expiresAt])
+  @@map("delivery_assignments")
+}
+
+/// The way a partner took with an order. Deleted after a week.
+model DeliveryLocation {
+  id           BigInt   @id @default(autoincrement())
+  assignmentId String   @map("assignment_id") @db.Uuid
+  latitude     Float
+  longitude    Float
+  at           DateTime @default(now()) @db.Timestamptz(3)
+
+  assignment DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, at])
+  @@index([at])
+  @@map("delivery_locations")
+}
+
+/// What delivery partners are paid. Always exactly one row.
+model DeliverySettings {
+  id                Int      @id @default(1) @db.SmallInt
+  payBasePaise      Int      @default(3500) @map("pay_base_paise")
+  /// Covered by the base pay.
+  payIncludedMeters Int      @default(3000) @map("pay_included_meters")
+  /// For each kilometre started after that.
+  payPerKmPaise     Int      @default(800) @map("pay_per_km_paise")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("delivery_settings")
 }

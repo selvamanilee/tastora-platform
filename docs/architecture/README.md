@@ -52,8 +52,8 @@ real state of its own.
 - **Closed by default.** Every endpoint needs a signed-in user unless marked `@Public()`. Use
   `@RequirePermission()` for anything more. Permissions are listed in `packages/types/src/auth.ts`.
 - **Roles are given, never taken.** Registration always creates a `customer`, whichever app it is
-  done in. An administrator grants other roles, and nobody can change their own. Onboarding will
-  grant the partner and delivery roles in Phases 3 and 8.
+  done in. An administrator grants other roles, and nobody can change their own. Onboarding
+  grants only the partner role and the delivery role.
 - **A session belongs to one app.** Only that app's roles count in it. An administrator's session in
   the customer app has no administrator rights.
 - **Access tokens** are JWTs that last 15 minutes and are kept in memory. The API also reads the
@@ -96,8 +96,8 @@ real state of its own.
 - **The customer's location is private.** The browser rounds it to about 100 m and keeps it in local
   storage. The API does not store it, and leaves it out of its logs. Nginx logs no query strings.
 - **Filters live in the page address**, so a reload, Back and a shared link keep them.
-- **Reviews:** one per customer and restaurant, only with a verified phone number, and never for your
-  own restaurant. Only the first name is shown.
+- **Reviews:** one per customer and restaurant, only after an order from there was delivered, and never
+  for your own restaurant. Only the first name is shown.
 
 ## Cart and checkout
 
@@ -135,14 +135,16 @@ stateDiagram-v2
   accepted --> cancelled: customer or restaurant
   preparing --> ready: restaurant
   preparing --> cancelled: restaurant
-  ready --> picked_up: restaurant
+  ready --> picked_up: delivery partner
   ready --> cancelled: restaurant
+  picked_up --> delivered: delivery partner
+  picked_up --> undelivered: delivery partner
 ```
 
 - **One service changes statuses**, `ordering/order-status.service.ts`, by the table in
   `ordering/order-moves.ts`. It locks the order, refuses any move that is not in the table, and in the
   same transaction writes the history, the notifications and the refunds. Checkout, payments, jobs, the
-  customer and the restaurant all go through it.
+  customer, the restaurant and the delivery partner all go through it.
 - **When two people act at once**, the lock lets one go first and the other is judged by the new status.
 - **Stopping an order returns the money.** What was paid online and not refunded yet becomes a refund.
   It is sent after the transaction, and again by the payment jobs if that fails.
@@ -154,6 +156,41 @@ stateDiagram-v2
   are. They are for people: access always checks who owns the order.
 - **Pages ask again** every 10 seconds for orders and every 30 for notifications, until Phase 10 sends
   changes by itself.
+
+## Delivery
+
+- **Finding a partner is separate from the order's status.** The specification has a status
+  `DELIVERY_ASSIGNED` after ready. Partners are asked while the food still cooks, so an assignment is a
+  row of its own in `delivery_assignments`, and `picked_up` covers `OUT_FOR_DELIVERY`.
+- **One partner is asked at a time**, the nearest free one within 8 km whose location is under three
+  minutes old. They have 45 seconds. After no answer or a refusal the next is asked, and the same
+  person again only after ten minutes. Three missed offers in a row put a partner offline.
+- **Asking starts** when the order is ready, or 15 minutes before it should be. A job looks every 10
+  seconds.
+- **An order cannot have two partners**, nor a partner two orders. Rows are locked, and two partial unique
+  indexes refuse it in the database.
+- **An accepted job goes to someone else** when the partner gives it up, reports no location for ten
+  minutes, or has not collected a ready order after 45. Once collected, it stays with them.
+- **Proof of delivery** is a four-digit code that only the customer sees, and only while the food is on
+  its way. After five wrong tries the partner has to wait 15 minutes.
+- **When nobody takes the food**, the partner must be within 500 m of the address to say so, and is paid.
+  For any other reason they can say so anywhere, unpaid. The order becomes `undelivered`; what was paid
+  online is not refunded by itself, because the food was made. Staff decide.
+- **Pay** is worked out when the job is offered, from the settings under Charges, and does not change
+  after. Cash on delivery is marked paid on completion, and the partner's record keeps the amount.
+- **Who sees what:**
+
+| Who        | Before accepting          | Until collected              | On the way                    | Afterwards             |
+| ---------- | ------------------------- | ---------------------------- | ----------------------------- | ---------------------- |
+| Partner    | Restaurant, customer area | Also name, address and notes | Also the phone number         | None of it             |
+| Customer   | Nothing                   | First name and vehicle       | Also phone, location and code | First name and vehicle |
+| Restaurant | Nothing                   | First name and number plate  | The same                      | The same               |
+
+The restaurant never sees a location.
+
+- **Locations are short-lived.** The trail is kept only between collecting and handing over, and deleted
+  after seven days. The latest position is cleared when a partner without a job goes offline. Requests
+  that carry one are not logged with it.
 
 ## Payments
 
@@ -175,7 +212,7 @@ stateDiagram-v2
 - **Cash on delivery** has three settings: on or off, the largest order, and how many orders a customer
   must have paid online first.
 - **Jobs run inside the API**, every minute under a Redis lock, because the worker has no database
-  access. They turn down unanswered orders, settle unpaid ones, send waiting refunds, check slow ones, and after 3 am Indian time
+  access. Finding delivery partners runs every ten seconds in the same way. The others turn down unanswered orders, settle unpaid ones, send waiting refunds, check slow ones, and after 3 am Indian time
   compare the day before with Razorpay.
 - **Reconciliation** adds news that got lost, and reports different amounts, payments Razorpay does not
   list, and money Razorpay received for something else. It compares payments and refunds, not the
@@ -197,21 +234,25 @@ Unused uploads expire after a day.
 
 ## Known limits
 
-- Reviews do not need an order, because no order is delivered yet. Require one from Phase 8.
-  Until the admin portal can hide reviews (Phase 9), only their authors can remove them.
+- Until the admin portal can hide reviews (Phase 9), only their authors can remove them.
 - Areas are placed by PIN code and are approximate, a few by several kilometres. The browser's own
   location is more exact. An address is accepted within 40 km of its PIN code's known positions, and
   the delivery fee depends on that position.
-- Delivery distance is a straight line, not the road.
-- An order ends at `picked_up`. Assigning a rider, tracking and `delivered` are Phase 8, so do not take
-  real orders yet.
+- Delivery distance is a straight line, not the road. Pay, fees and tracking all use it.
+- A web page reports its location only while it is open. The delivery portal keeps the screen on; a
+  partner who switches to another app may go silent until they return.
+- An order stays `ready` while no partner is near. The restaurant can cancel it.
+- A collected order whose partner disappears needs staff, whose tools arrive in Phase 9. So does
+  collecting the cash that partners hold, and paying them.
+- An order handed over before Phase 8 stays `picked_up`, because no partner was recorded for it.
+- A partner is not paid when the restaurant cancels after they accepted.
+- Approved partners cannot replace a document or change vehicle.
 - The restaurant has to keep the portal open to notice an order. Sound, email, text messages and push
   are Phase 10.
 - Administrators see an order through its payment. Their own order screens, and cancelling for
   someone, are Phase 9.
 - Orders that were `placed` before Phase 7 are turned down and refunded within a minute of the upgrade,
   because no restaurant ever saw them.
-- A cash payment stays `pending`. Phase 8 marks it paid when the rider hands it over.
 - Ordering needs a verified phone number, so an SMS provider is required before launch.
 
 - The `restaurant_staff` role exists but opens nothing yet. Only owners can use the portal.
@@ -224,5 +265,5 @@ Unused uploads expire after a day.
 - The general request limit is counted in each API process. Move it to Redis before running more than
   one. Sign-in and code limits are already in Redis.
 - Socket.IO has no Redis adapter yet, for the same reason. It is planned for Phase 10.
-- Socket.IO connections are still anonymous, so they must not carry personal data. Signed-in
-  connections arrive with order updates.
+- Socket.IO connections are anonymous until `order.track` proves an order is yours. Other news, such as
+  new offers and status changes, is still fetched every few seconds until Phase 10.

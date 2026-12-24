@@ -4,10 +4,12 @@ import { useAction, useApi, useInvalidate, useMenu } from '@tastora/api-client/r
 import { formatPaise, menuCategorySchema } from '@tastora/schemas';
 import type { MenuCategory, MenuItem } from '@tastora/types';
 import {
+  ActionError,
   Button,
   ButtonLink,
   Dialog,
   FoodMark,
+  PageTitle,
   Photo,
   ProblemNotice,
   QueryView,
@@ -16,7 +18,6 @@ import {
   useForm,
 } from '@tastora/ui';
 import { useState } from 'react';
-import { ActionError, PageTitle } from './parts';
 
 export function MenuEditor() {
   const query = useMenu();

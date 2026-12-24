@@ -38,6 +38,10 @@ export const PERMISSIONS = [
   'payments:read',
   /** Refunds and reconciliation. */
   'payments:manage',
+  /** Always limited to the person's own profile and jobs. */
+  'delivery:work',
+  'delivery-partners:read',
+  'delivery-partners:review',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -46,8 +50,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [],
   restaurant_owner: ['restaurant:manage'],
   restaurant_staff: [],
-  delivery_partner: [],
-  support_agent: ['users:read', 'restaurants:read', 'payments:read'],
+  delivery_partner: ['delivery:work'],
+  support_agent: ['users:read', 'restaurants:read', 'payments:read', 'delivery-partners:read'],
   admin: [
     'users:read',
     'users:manage-roles',
@@ -58,6 +62,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'charges:manage',
     'payments:read',
     'payments:manage',
+    'delivery-partners:read',
+    'delivery-partners:review',
   ],
 };
 

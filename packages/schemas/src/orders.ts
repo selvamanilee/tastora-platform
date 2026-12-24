@@ -9,6 +9,7 @@ import {
   type RestaurantOrder,
 } from '@tastora/types';
 import { z } from 'zod';
+import { riderFields } from './delivery';
 import { nullableText, pageFields, pageOf } from './fields';
 import { cartSchema, lineFields, orderTimelineSchema } from './ordering';
 
@@ -79,6 +80,7 @@ export const restaurantOrderSchema = z.object({
   lines: z.array(z.object(lineFields)),
   foodPaise: z.number(),
   timeline: orderTimelineSchema,
+  rider: z.object(riderFields).nullable(),
 }) satisfies z.ZodType<RestaurantOrder>;
 export const restaurantOrderPageSchema = pageOf(restaurantOrderSchema);
 

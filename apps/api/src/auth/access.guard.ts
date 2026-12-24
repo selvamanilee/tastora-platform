@@ -26,8 +26,12 @@ export class AccessGuard implements CanActivate {
       throw new ApiException(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Sign in to continue.');
     }
 
-    const permission = this.reflector.getAllAndOverride<Permission>(REQUIRED_PERMISSION, targets);
-    if (permission && !principal.user.permissions.includes(permission)) {
+    const permissions = this.reflector.getAllAndOverride<Permission[]>(
+      REQUIRED_PERMISSION,
+      targets,
+    );
+    const has = (permission: Permission) => principal.user.permissions.includes(permission);
+    if (permissions && !permissions.some(has)) {
       throw new ApiException(
         HttpStatus.FORBIDDEN,
         'FORBIDDEN',

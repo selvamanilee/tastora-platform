@@ -1,13 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { RedisService } from '../cache/redis.service';
-import { MinuteJobs } from '../common/minute-jobs';
+import { dayInIndia } from '../common/india';
+import { RepeatedJobs } from '../common/repeated-jobs';
 import { ENV, type Env } from '../config/config.module';
 import { PrismaService } from '../database/prisma.service';
 import { lockOrder, OrderStatusService } from '../ordering/order-status.service';
 import { LAPSE_AFTER_MS } from '../ordering/payment-window';
 import { GatewaySyncService } from './gateway-sync.service';
 import { GatewayRefusal, PaymentGateway } from './payment-gateway';
-import { dayInIndia, ReconciliationService } from './reconciliation.service';
+import { ReconciliationService } from './reconciliation.service';
 import { RefundsService } from './refunds.service';
 
 const MINUTE_MS = 60_000;
@@ -21,7 +22,7 @@ const ago = (ms: number) => new Date(Date.now() - ms);
 
 /** Finishes what a lost webhook, a crash or an outage left open. */
 @Injectable()
-export class PaymentJobsService extends MinuteJobs {
+export class PaymentJobsService extends RepeatedJobs {
   constructor(
     @Inject(ENV) env: Env,
     redis: RedisService,

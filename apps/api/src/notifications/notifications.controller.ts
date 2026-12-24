@@ -9,9 +9,13 @@ import { Auth, type Principal } from '../auth/access.decorators';
 import { ApiContract, ValidBody } from '../common/zod';
 import { NotificationsService } from './notifications.service';
 
-/** Only a session in the partner app has this permission, so an owner's own orders stay apart. */
+/** A session's permissions depend on its app, so news for an owner's own orders stays apart. */
 const audienceOf = ({ user }: Principal) =>
-  user.permissions.includes('restaurant:manage') ? 'partner' : 'customer';
+  user.permissions.includes('restaurant:manage')
+    ? 'partner'
+    : user.permissions.includes('delivery:work')
+      ? 'delivery'
+      : 'customer';
 
 @ApiTags('Notifications')
 @ApiBearerAuth()

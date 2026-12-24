@@ -1,35 +1,17 @@
 'use client';
 
-import {
-  useAction,
-  useAdminRestaurant,
-  useApi,
-  useAuth,
-  useInvalidate,
-} from '@tastora/api-client/react';
+import { useAdminRestaurant, useApi, useAuth, useInvalidate } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
-import type {
-  AdminRestaurant,
-  Branch,
-  DocumentStatus,
-  DocumentType,
-  RestaurantDocument,
-} from '@tastora/types';
-import { Button, FoodMark, Photo, QueryView, StatusTag, type StatusTone } from '@tastora/ui';
-import { type ReactNode, useState } from 'react';
+import type { AdminRestaurant, Branch, DocumentType } from '@tastora/types';
+import { FoodMark, Photo, QueryView } from '@tastora/ui';
 import { formatDate, formatMinutes } from './format';
-import { ReasonDialog } from './reason-dialog';
 import { RestaurantStatusTag } from './restaurant-status';
+import { Decision, DocumentRow, Fact, ReviewSection as Section } from './review-parts';
 
 const DOCUMENTS: Record<DocumentType, string> = {
   fssai_license: 'FSSAI licence',
   pan_card: 'PAN card',
   gst_certificate: 'GST certificate',
-};
-const DOCUMENT_STATUS: Record<DocumentStatus, { tone: StatusTone; label: string }> = {
-  pending: { tone: 'waiting', label: 'Not checked' },
-  verified: { tone: 'good', label: 'Verified' },
-  rejected: { tone: 'bad', label: 'Rejected' },
 };
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -47,6 +29,16 @@ function Review({ restaurant }: { restaurant: AdminRestaurant }) {
   const canReview =
     auth.status === 'signed-in' && auth.user.permissions.includes('restaurants:review');
   const { owner, branches, menu } = restaurant;
+  const { client } = useApi();
+  const invalidate = useInvalidate();
+  const refresh = () => invalidate('admin-restaurants');
+  /** Does it to this restaurant, then shows what became of it. */
+  const then =
+    <T extends unknown[]>(act: (id: string, ...rest: T) => Promise<unknown>) =>
+    async (...rest: T) => {
+      await act(restaurant.id, ...rest);
+      await refresh();
+    };
 
   return (
     <>
@@ -59,7 +51,20 @@ function Review({ restaurant }: { restaurant: AdminRestaurant }) {
           {restaurant.statusReason}
         </p>
       )}
-      {canReview && <Decision restaurant={restaurant} />}
+      {canReview && (
+        <Decision
+          noun="restaurant"
+          name={restaurant.name}
+          subject={restaurant}
+          suspendHint="The owner sees this. Customers stop seeing the restaurant at once."
+          actions={{
+            approve: then(client.approveRestaurant),
+            reject: then(client.rejectRestaurant),
+            suspend: then(client.suspendRestaurant),
+            reinstate: then(client.reinstateRestaurant),
+          }}
+        />
+      )}
 
       <Section title="Details">
         <dl className="grid max-w-3xl gap-x-10 gap-y-4 sm:grid-cols-2">
@@ -91,9 +96,15 @@ function Review({ restaurant }: { restaurant: AdminRestaurant }) {
             {restaurant.documents.map((document) => (
               <DocumentRow
                 key={document.id}
-                restaurant={restaurant}
+                name={DOCUMENTS[document.type]}
                 document={document}
-                canReview={canReview}
+                canOpen={canReview}
+                isInReview={restaurant.status === 'in_review'}
+                open={() => client.openDocument(restaurant.id, document.id)}
+                review={async (input) => {
+                  await client.reviewDocument(restaurant.id, document.id, input);
+                  await refresh();
+                }}
               />
             ))}
           </ul>
@@ -135,210 +146,6 @@ function Review({ restaurant }: { restaurant: AdminRestaurant }) {
         )}
       </Section>
     </>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mt-10 border-t border-border pt-6">
-      <h2 className="mb-4 text-2xl font-bold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-semibold break-words">{children}</dd>
-    </div>
-  );
-}
-
-function ActionError({ message }: { message: string | undefined }) {
-  return message ? (
-    <p role="alert" className="mt-2 font-medium text-destructive">
-      {message}
-    </p>
-  ) : null;
-}
-
-/** The buttons that move a restaurant to its next status. */
-function Decision({ restaurant }: { restaurant: AdminRestaurant }) {
-  const { client } = useApi();
-  const invalidate = useInvalidate();
-  const { run, pending, error } = useAction();
-  const [explaining, setExplaining] = useState(false);
-  const { id, name, status } = restaurant;
-  const refresh = () => invalidate('admin-restaurants');
-
-  if (status === 'in_review') {
-    const unchecked = restaurant.documents.some((d) => d.status !== 'verified');
-    return (
-      <div className="mt-6">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <Button
-            disabled={pending || unchecked}
-            onClick={() =>
-              run(async () => {
-                await client.approveRestaurant(id);
-                await refresh();
-              })
-            }
-          >
-            {pending ? 'Approving' : 'Approve restaurant'}
-          </Button>
-          <Button variant="outline" onClick={() => setExplaining(true)}>
-            Send back
-          </Button>
-        </div>
-        {unchecked && <p className="mt-3">Verify every document to approve this restaurant.</p>}
-        <ActionError message={error} />
-        {explaining && (
-          <ReasonDialog
-            title={`Send ${name} back`}
-            hint="The owner sees this. Say what to fix."
-            submitLabel="Send back"
-            onSubmit={async (reason) => {
-              await client.rejectRestaurant(id, { reason });
-              await refresh();
-            }}
-            onClose={() => setExplaining(false)}
-          />
-        )}
-      </div>
-    );
-  }
-  if (status === 'approved') {
-    return (
-      <div className="mt-6">
-        <Button variant="outline" onClick={() => setExplaining(true)}>
-          Suspend restaurant
-        </Button>
-        {explaining && (
-          <ReasonDialog
-            title={`Suspend ${name}`}
-            hint="The owner sees this. Customers stop seeing the restaurant at once."
-            submitLabel="Suspend restaurant"
-            onSubmit={async (reason) => {
-              await client.suspendRestaurant(id, { reason });
-              await refresh();
-            }}
-            onClose={() => setExplaining(false)}
-          />
-        )}
-      </div>
-    );
-  }
-  if (status === 'suspended') {
-    return (
-      <div className="mt-6">
-        <Button
-          disabled={pending}
-          onClick={() =>
-            run(async () => {
-              await client.reinstateRestaurant(id);
-              await refresh();
-            })
-          }
-        >
-          {pending ? 'Reinstating' : 'Reinstate restaurant'}
-        </Button>
-        <ActionError message={error} />
-      </div>
-    );
-  }
-  return null;
-}
-
-function DocumentRow({
-  restaurant,
-  document,
-  canReview,
-}: {
-  restaurant: AdminRestaurant;
-  document: RestaurantDocument;
-  canReview: boolean;
-}) {
-  const { client } = useApi();
-  const invalidate = useInvalidate();
-  const { run, pending, error } = useAction();
-  const [explaining, setExplaining] = useState(false);
-  const name = DOCUMENTS[document.type];
-  const { tone, label } = DOCUMENT_STATUS[document.status];
-
-  const open = () =>
-    run(async () => {
-      const { url } = await client.openDocument(restaurant.id, document.id);
-      // The file is sent as a download, so this page stays where it is.
-      window.location.assign(url);
-    });
-
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-x-8 gap-y-1 py-3">
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-3 font-semibold">
-          {name}
-          <StatusTag tone={tone}>{label}</StatusTag>
-        </p>
-        <p className="break-words text-muted-foreground">
-          {document.fileName}, uploaded {formatDate(document.uploadedAt)}
-        </p>
-        {document.note && <p className="font-medium text-destructive">{document.note}</p>}
-        <ActionError message={error} />
-      </div>
-      {canReview && (
-        <div className="flex flex-wrap gap-x-6">
-          <Button variant="link" disabled={pending} aria-label={`Download ${name}`} onClick={open}>
-            Download
-          </Button>
-          {restaurant.status === 'in_review' && (
-            <>
-              {document.status !== 'verified' && (
-                <Button
-                  variant="link"
-                  disabled={pending}
-                  aria-label={`Verify ${name}`}
-                  onClick={() =>
-                    run(async () => {
-                      await client.reviewDocument(restaurant.id, document.id, {
-                        status: 'verified',
-                      });
-                      await invalidate('admin-restaurants');
-                    })
-                  }
-                >
-                  Verify
-                </Button>
-              )}
-              {document.status !== 'rejected' && (
-                <Button
-                  variant="link"
-                  disabled={pending}
-                  aria-label={`Reject ${name}`}
-                  onClick={() => setExplaining(true)}
-                >
-                  Reject
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      )}
-      {explaining && (
-        <ReasonDialog
-          title={`Reject the ${name}`}
-          hint="The owner sees this beside the document once you send the restaurant back."
-          submitLabel="Reject document"
-          onSubmit={async (note) => {
-            await client.reviewDocument(restaurant.id, document.id, { status: 'rejected', note });
-            await invalidate('admin-restaurants');
-          }}
-          onClose={() => setExplaining(false)}
-        />
-      )}
-    </li>
   );
 }
 

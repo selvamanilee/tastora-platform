@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { RedisService } from '../cache/redis.service';
-import { MinuteJobs } from '../common/minute-jobs';
+import { RepeatedJobs } from '../common/repeated-jobs';
 import { ENV, type Env } from '../config/config.module';
 import { PrismaService } from '../database/prisma.service';
 import { unansweredSince } from '../ordering/order-moves';
@@ -10,7 +10,7 @@ import { RefundsService } from '../payments/refunds.service';
 const BATCH = 50;
 
 @Injectable()
-export class OrderJobsService extends MinuteJobs {
+export class OrderJobsService extends RepeatedJobs {
   constructor(
     @Inject(ENV) env: Env,
     redis: RedisService,

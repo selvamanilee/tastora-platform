@@ -69,7 +69,7 @@ export class KitchenController {
 
   @Post(':id/status')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Move an accepted order on: preparing, ready, then picked_up' })
+  @ApiOperation({ summary: 'Move an accepted order on: preparing, then ready' })
   @ApiContract({ body: kitchenStepSchema, response: restaurantOrderSchema })
   advance(
     @Auth() { user }: Principal,

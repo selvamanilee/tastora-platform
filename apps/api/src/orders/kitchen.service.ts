@@ -10,12 +10,17 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { answerBy } from '../ordering/order-moves';
+import { taken, toRider } from '../delivery/views';
 import { type Move, OrderStatusService } from '../ordering/order-status.service';
 import { lineParts, toLines, toTimeline } from '../ordering/order-views.service';
 import { RefundsService } from '../payments/refunds.service';
 import { notFound, RestaurantAccessService } from '../restaurants/restaurant-access.service';
 
-type Row = Prisma.OrderGetPayload<{ include: typeof lineParts }>;
+const orderParts = {
+  ...lineParts,
+  deliveries: taken,
+} satisfies Prisma.OrderInclude;
+type Row = Prisma.OrderGetPayload<{ include: typeof orderParts }>;
 
 /** The orders of the signed-in owner's restaurant, once they are placed. */
 @Injectable()
@@ -38,7 +43,7 @@ export class KitchenService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
-        include: lineParts,
+        include: orderParts,
         orderBy: [{ placedAt: stage === 'active' ? 'asc' : 'desc' }, { id: 'asc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -51,7 +56,7 @@ export class KitchenService {
   async get(ownerId: string, id: string): Promise<RestaurantOrder> {
     const row = await this.prisma.order.findFirst({
       where: { id, ...(await this.own(ownerId)) },
-      include: lineParts,
+      include: orderParts,
     });
     if (!row) throw notFound('Order');
     return toRestaurantOrder(row);
@@ -107,4 +112,5 @@ const toRestaurantOrder = (row: Row): RestaurantOrder => ({
   lines: toLines(row),
   foodPaise: row.subtotalPaise,
   timeline: toTimeline(row).filter(({ status }) => status !== 'awaiting_payment'),
+  rider: row.deliveries[0] ? toRider(row.deliveries[0]) : null,
 });

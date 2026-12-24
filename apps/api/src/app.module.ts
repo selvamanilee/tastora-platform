@@ -10,6 +10,7 @@ import { LoggerModule } from './common/logger.module';
 import { ConfigModule } from './config/config.module';
 import { CuisinesModule } from './cuisines/cuisines.module';
 import { DatabaseModule } from './database/database.module';
+import { DeliveryModule } from './delivery/delivery.module';
 import { DiscoveryModule } from './discovery/discovery.module';
 import { HealthModule } from './health/health.module';
 import { OrderingModule } from './ordering/ordering.module';
@@ -19,6 +20,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RestaurantsModule } from './restaurants/restaurants.module';
 import { StorageModule } from './storage/storage.module';
+import { TrackingModule } from './tracking/tracking.module';
 
 @Module({
   imports: [
@@ -38,6 +40,8 @@ import { StorageModule } from './storage/storage.module';
     PaymentsModule,
     OrdersModule,
     NotificationsModule,
+    DeliveryModule,
+    TrackingModule,
     RealtimeModule,
   ],
   providers: [

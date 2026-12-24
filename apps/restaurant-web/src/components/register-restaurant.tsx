@@ -2,9 +2,8 @@
 
 import { useApi, useAuth } from '@tastora/api-client/react';
 import { createRestaurantSchema } from '@tastora/schemas';
-import { Button, ProblemNotice, TextArea, TextField, useForm } from '@tastora/ui';
+import { Button, PageTitle, ProblemNotice, TextArea, TextField, useForm } from '@tastora/ui';
 import { CuisinePicker } from './cuisine-picker';
-import { PageTitle } from './parts';
 
 export function RegisterRestaurant() {
   const { client } = useApi();

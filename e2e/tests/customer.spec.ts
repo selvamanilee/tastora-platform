@@ -1,14 +1,13 @@
 import { randomInt } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import {
+  addDeliveredOrder,
   addRestaurant,
   clearLimits,
   CUSTOMER,
   expectNoSidewaysScroll,
-  readCode,
   register,
   uniqueEmail,
-  uniquePhone,
 } from './support';
 
 /** Each test cooks in its own spot in the Arabian Sea, away from every other restaurant. */
@@ -166,7 +165,8 @@ test('a visitor searches for a dish and tries its options', async ({ page }) => 
 });
 
 test('a search with no answer says what to try', async ({ page }) => {
-  await deliverTo(page, quietSpot());
+  // Further south than any quiet spot, so nothing is ever cooked here.
+  await deliverTo(page, { latitude: 8.5, longitude: 70 });
   await page.goto(`${CUSTOMER}/search?q=dosa`);
   await expect(page.getByText('No dishes match your search.')).toBeVisible();
   await page.getByRole('link', { name: 'Restaurants', exact: true }).click();
@@ -198,7 +198,8 @@ test('a customer keeps a favourite and writes a review', async ({ page }) => {
   const name = `Annapurna ${randomInt(1e6)}`;
   const slug = await addRestaurant({ name, ...spot });
   await deliverTo(page, spot);
-  await register(page, CUSTOMER, 'Meera Iyer', uniqueEmail('meera'));
+  const email = uniqueEmail('meera');
+  await register(page, CUSTOMER, 'Meera Iyer', email);
 
   const heart = page.getByRole('button', { name: `Favourite: ${name}` });
   await heart.click();
@@ -206,17 +207,9 @@ test('a customer keeps a favourite and writes a review', async ({ page }) => {
   await page.getByRole('link', { name: 'Favourites' }).click();
   await card(page, name).getByRole('link').click();
 
-  await page.getByRole('link', { name: 'Add a mobile number' }).click();
-  await page.getByRole('button', { name: 'Add a number' }).click();
-  const phone = uniquePhone();
-  await page.getByLabel('Mobile number').fill(phone);
-  await page.getByRole('button', { name: 'Text me a code' }).click();
-  await expect(page.getByLabel('6-digit code')).toBeVisible();
-  await page.getByLabel('6-digit code').fill(await readCode(phone));
-  await page.getByRole('button', { name: 'Save number' }).click();
-  await expect(page.getByText('Codes sent to')).toBeVisible();
-
-  await page.goto(`${CUSTOMER}/restaurants/${slug}`);
+  await expect(page.getByText(/once an order from here has been delivered/)).toBeVisible();
+  await addDeliveredOrder(email, slug);
+  await page.reload();
   await page.getByRole('button', { name: 'Save review' }).click();
   await expect(page.getByText('Choose a rating.')).toBeVisible();
   await page.locator('label', { hasText: '4, Good' }).click();

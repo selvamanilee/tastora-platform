@@ -1,4 +1,10 @@
-import type { OrderLine, OrderStatus, OrderStopReason, RestaurantReason } from '@tastora/types';
+import type {
+  OrderLine,
+  OrderStatus,
+  OrderStopReason,
+  RestaurantOrder,
+  RestaurantReason,
+} from '@tastora/types';
 import { ButtonLink, FoodMark, StatusTag, type StatusTone } from '@tastora/ui';
 
 const time = new Intl.DateTimeFormat('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' });
@@ -19,6 +25,9 @@ export const REASON_LABEL: Record<RestaurantReason, string> = {
 const STOP_LABEL: Record<OrderStopReason, string> = {
   ...REASON_LABEL,
   no_answer: 'Nobody answered in time',
+  unreachable: 'The customer couldn’t be reached',
+  wrong_address: 'The address was wrong',
+  refused: 'The customer didn’t want it',
 };
 export const describeReason = (reason: OrderStopReason) => STOP_LABEL[reason];
 
@@ -29,13 +38,23 @@ const STATUS: Record<OrderStatus, [StatusTone, string]> = {
   accepted: ['waiting', 'Accepted'],
   preparing: ['waiting', 'Cooking'],
   ready: ['good', 'Ready'],
-  picked_up: ['good', 'Handed over'],
+  picked_up: ['good', 'On its way'],
+  delivered: ['good', 'Delivered'],
+  undelivered: ['bad', 'Not delivered'],
   rejected: ['bad', 'Turned down'],
   cancelled: ['neutral', 'Cancelled'],
 };
 export function KitchenStatusTag({ status }: { status: OrderStatus }) {
   const [tone, label] = STATUS[status];
   return <StatusTag tone={tone}>{label}</StatusTag>;
+}
+
+/** Who comes for an order, so that nobody else walks off with it. */
+export function describeRider({ rider }: RestaurantOrder): string {
+  if (!rider) return 'We’re finding someone to collect this.';
+  return `${rider.name ?? 'A delivery partner'} is coming to collect this${
+    rider.vehicleNumber ? `, on ${rider.vehicleNumber}` : ', by bicycle'
+  }.`;
 }
 
 /** What to cook, big enough to read across a counter. */

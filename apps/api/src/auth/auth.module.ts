@@ -24,6 +24,6 @@ const ISSUER = 'tastora-api';
   ],
   controllers: [AuthController],
   providers: [AuthService, SessionsService, OtpService, AttemptLimiter],
-  exports: [SessionsService],
+  exports: [SessionsService, AttemptLimiter],
 })
 export class AuthModule {}

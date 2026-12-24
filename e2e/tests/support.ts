@@ -6,6 +6,7 @@ import { Client } from 'pg';
 
 export const CUSTOMER = 'http://localhost:3000';
 export const PARTNER = 'http://localhost:3002';
+export const DELIVERY = 'http://localhost:3003';
 export const ADMIN = 'http://localhost:3004';
 export const PASSWORD = 'correct horse battery';
 
@@ -150,11 +151,41 @@ export function grantAdmin(email: string): void {
   execFileSync('pnpm', ['--filter', 'api', 'admin:grant', email], { stdio: 'pipe' });
 }
 
+/** Lands on the list of restaurants. */
+export async function signInAsAdmin(page: Page) {
+  const email = uniqueEmail('admin');
+  const visitor = await page.context().browser()!.newContext();
+  await register(await visitor.newPage(), CUSTOMER, 'Admin', email);
+  await visitor.close();
+  grantAdmin(email);
+  await page.goto(`${ADMIN}/restaurants`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Restaurants' })).toBeVisible();
+}
+
 export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   // Not window.innerWidth: phones widen that to fit whatever overflows.
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
+
+/** Writes a delivered order to the database, for what only customers with one can do. */
+export const addDeliveredOrder = (email: string, slug: string) =>
+  sql(
+    `INSERT INTO orders (customer_id, branch_id, status, idempotency_key, restaurant_name,
+       branch_name, contact_phone, unit, street, landmark, city, state, pincode, latitude, longitude,
+       distance_meters, subtotal_paise, discount_paise, packaging_fee_paise, delivery_fee_paise,
+       platform_fee_paise, food_tax_paise, service_tax_paise, total_paise, food_tax_basis_points,
+       service_tax_basis_points)
+     SELECT u.id, b.id, 'delivered', gen_random_uuid(), r.name, b.name, '+919876543210', '1',
+       'Main Road', '', 'Kochi', 'Kerala', '682001', b.latitude, b.longitude,
+       0, 12000, 0, 0, 0, 0, 0, 0, 12000, 0, 0
+     FROM users u, restaurants r JOIN restaurant_branches b ON b.restaurant_id = r.id
+     WHERE u.email = $1 AND r.slug = $2`,
+    [email, slug],
+  );
 
 /** Runs one statement against the development database. */
 export async function sql(statement: string, values: unknown[]): Promise<void> {

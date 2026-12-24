@@ -45,8 +45,20 @@ export function priceOrder({
 }
 
 function deliveryFee(distanceMeters: number, charges: Charges): number {
-  const extraMeters = Math.max(0, distanceMeters - charges.deliveryIncludedMeters);
-  return charges.deliveryBasePaise + Math.ceil(extraMeters / 1000) * charges.deliveryPerKmPaise;
+  return byDistance(distanceMeters, {
+    basePaise: charges.deliveryBasePaise,
+    includedMeters: charges.deliveryIncludedMeters,
+    perKmPaise: charges.deliveryPerKmPaise,
+  });
+}
+
+/** A base amount, and more for each kilometre started after what it covers. */
+export function byDistance(
+  meters: number,
+  rate: { basePaise: number; includedMeters: number; perKmPaise: number },
+): number {
+  const extraMeters = Math.max(0, meters - rate.includedMeters);
+  return rate.basePaise + Math.ceil(extraMeters / 1000) * rate.perKmPaise;
 }
 
 /** To the nearest paisa, halves up. */

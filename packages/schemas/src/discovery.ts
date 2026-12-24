@@ -169,4 +169,5 @@ const reviewResponseSchema = z.object({
 export const reviewPageSchema = pageOf(reviewResponseSchema) satisfies z.ZodType<Page<Review>>;
 export const ownReviewSchema = z.object({
   review: reviewResponseSchema.nullable(),
+  canReview: z.boolean(),
 }) satisfies z.ZodType<OwnReview>;

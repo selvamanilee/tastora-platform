@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { type CheckoutInput, formatPaise } from '@tastora/schemas';
+import { type CheckoutInput, formatPaise, metersBetween } from '@tastora/schemas';
 import type { Charges, CurrentUser, Order, Quote } from '@tastora/types';
 import { ApiException } from '../common/api-exception';
 import { PrismaService } from '../database/prisma.service';
@@ -10,7 +10,6 @@ import { CartService } from './cart.service';
 import { ChargesService } from './charges.service';
 import { couponDiscount, couponProblem } from './coupon-rules';
 import { CouponsService } from './coupons.service';
-import { metersBetween } from './distance';
 import { OrderStatusService } from './order-status.service';
 import { OrderViewsService } from './order-views.service';
 import { priceOrder } from './pricing';

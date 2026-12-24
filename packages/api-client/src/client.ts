@@ -1,60 +1,52 @@
 import {
+  type AcceptOrderInput,
   type AddCartItemInput,
   type AddressInput,
   addressListSchema,
   addressResponseSchema,
-  type ChargesInput,
-  chargesSchema,
-  type CheckoutInput,
-  couponListSchema,
-  couponSchema,
-  type CreateCouponInput,
-  currentCartSchema,
-  orderSchema,
-  type AcceptOrderInput,
-  notificationListSchema,
-  type OrderListQuery,
-  orderPageSchema,
-  reorderedSchema,
-  type ReorderInput,
-  type RestaurantOrderListQuery,
-  restaurantOrderPageSchema,
-  restaurantOrderSchema,
-  type StopOrderInput,
-  quoteResponseSchema,
   adminCuisineListSchema,
   adminCuisineSchema,
+  type AdminDeliveryPartnerListQuery,
+  adminDeliveryPartnerPageSchema,
+  adminDeliveryPartnerSchema,
   type AdminPaymentListQuery,
   adminPaymentPageSchema,
   adminPaymentSchema,
   type AdminRefundListQuery,
   adminRefundPageSchema,
-  type CreatePaymentInput,
-  type PaymentSettingsInput,
-  paymentSettingsSchema,
-  paymentStartSchema,
-  type ReconcileInput,
-  type ReconciliationListQuery,
-  reconciliationPageSchema,
-  reconciliationSchema,
-  type RefundInput,
-  type VerifyPaymentInput,
   type AdminRestaurantListQuery,
   adminRestaurantPageSchema,
   adminRestaurantSchema,
   apiErrorSchema,
   authResultSchema,
+  type AvailabilityInput,
   type BranchInput,
   branchListSchema,
   branchResponseSchema,
+  type ChargesInput,
+  chargesSchema,
+  type CheckoutInput,
+  type CompleteDeliveryInput,
+  couponListSchema,
+  couponSchema,
+  type CreateCouponInput,
   type CreateCuisineInput,
+  type CreatePaymentInput,
   type CreateRestaurantInput,
   createUploadSchema,
   cuisineListSchema,
+  currentCartSchema,
+  currentJobSchema,
   currentUserSchema,
+  type DeliveryHistoryQuery,
+  deliveryHistorySchema,
+  type DeliveryPartnerInput,
+  deliveryPaySchema,
   dishPageSchema,
   type DishSearchQuery,
   documentLinkSchema,
+  earningsSchema,
+  type FailDeliveryInput,
   type LocationQuery,
   type LoginInput,
   type MenuCategoryInput,
@@ -63,29 +55,51 @@ import {
   menuItemResponseSchema,
   menuResponseSchema,
   type NearestPlaceQuery,
+  notificationListSchema,
+  type OrderListQuery,
+  orderPageSchema,
+  orderSchema,
   otpSentSchema,
+  ownDeliveryPartnerSchema,
   ownRestaurantSchema,
   ownReviewSchema,
+  type PaymentSettingsInput,
+  paymentSettingsSchema,
+  paymentStartSchema,
   placeListSchema,
   placeSchema,
   platformStatusSchema,
   publicRestaurantListSchema,
   publicRestaurantPageSchema,
   publicRestaurantSchema,
+  quoteResponseSchema,
   type ReasonInput,
+  type ReconcileInput,
+  type ReconciliationListQuery,
+  reconciliationPageSchema,
+  reconciliationSchema,
+  type RefundInput,
   type RegisterInput,
+  reorderedSchema,
+  type ReorderInput,
   type RestaurantListQuery,
+  type RestaurantOrderListQuery,
+  restaurantOrderPageSchema,
+  restaurantOrderSchema,
   type ReviewDocumentInput,
   type ReviewInput,
   type ReviewPageQuery,
   reviewPageSchema,
+  type RiderLocationInput,
   type SendOtpInput,
   sessionListSchema,
   type SetHolidaysInput,
   type SetHoursInput,
   type SetRolesInput,
+  type StopOrderInput,
   type SuggestionsQuery,
   suggestionsSchema,
+  trackingSchema,
   type UpdateBranchInput,
   type UpdateCuisineInput,
   type UpdateMenuItemInput,
@@ -96,14 +110,17 @@ import {
   userPageSchema,
   userSummarySchema,
   type VerifyOtpInput,
+  type VerifyPaymentInput,
 } from '@tastora/schemas';
 import {
-  type KitchenStep,
   APP_HEADER,
   type AppName,
   type AuthResult,
   type CurrentUser,
+  type DeliveryDocumentType,
+  type DeliveryPay,
   type DocumentType,
+  type KitchenStep,
   type UploadKind,
 } from '@tastora/types';
 import { z } from 'zod';
@@ -289,10 +306,18 @@ export function createApiClient(baseUrl: string, app: AppName) {
     body?: unknown,
   ) => sendAsUser(path, { method, schema, body });
 
+  const adminPartner = (id: string, action: string, input?: unknown) =>
+    save('POST', `/admin/delivery-partners/${id}/${action}`, adminDeliveryPartnerSchema, input);
+  const jobStep = (id: string, step: string, input?: unknown) =>
+    save('POST', `/delivery/jobs/${id}/${step}`, currentJobSchema, input);
+
   const signInWith = async (path: string, body: unknown) =>
     keep(await send(path, { method: 'POST', body, schema: authResultSchema }));
 
   return {
+    /** For Socket.IO, which has no headers for it. Any request above keeps it fresh. */
+    getAccessToken: () => accessToken,
+
     getStatus: (signal?: AbortSignal) =>
       send('/health/status', { schema: platformStatusSchema, signal }),
     listCuisines: (signal?: AbortSignal) =>
@@ -503,6 +528,64 @@ export function createApiClient(baseUrl: string, app: AppName) {
       ),
     openDocument: (id: string, documentId: string) =>
       save('POST', `/admin/restaurants/${id}/documents/${documentId}/open`, documentLinkSchema),
+
+    listAdminDeliveryPartners: (query: AdminDeliveryPartnerListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/admin/delivery-partners${toQuery(query)}`, {
+        schema: adminDeliveryPartnerPageSchema,
+        signal,
+      }),
+    getAdminDeliveryPartner: (id: string, signal?: AbortSignal) =>
+      sendAsUser(`/admin/delivery-partners/${id}`, { schema: adminDeliveryPartnerSchema, signal }),
+    approveDeliveryPartner: (id: string) => adminPartner(id, 'approve'),
+    rejectDeliveryPartner: (id: string, input: ReasonInput) => adminPartner(id, 'reject', input),
+    suspendDeliveryPartner: (id: string, input: ReasonInput) => adminPartner(id, 'suspend', input),
+    reinstateDeliveryPartner: (id: string) => adminPartner(id, 'reinstate'),
+    reviewDeliveryDocument: (id: string, documentId: string, input: ReviewDocumentInput) =>
+      save(
+        'PUT',
+        `/admin/delivery-partners/${id}/documents/${documentId}/review`,
+        adminDeliveryPartnerSchema,
+        input,
+      ),
+    openDeliveryDocument: (id: string, documentId: string) =>
+      save(
+        'POST',
+        `/admin/delivery-partners/${id}/documents/${documentId}/open`,
+        documentLinkSchema,
+      ),
+    getDeliveryPay: (signal?: AbortSignal) =>
+      sendAsUser('/admin/delivery-pay', { schema: deliveryPaySchema, signal }),
+    updateDeliveryPay: (input: DeliveryPay) =>
+      save('PUT', '/admin/delivery-pay', deliveryPaySchema, input),
+
+    startDelivering: (input: DeliveryPartnerInput) =>
+      save('POST', '/delivery/onboarding', ownDeliveryPartnerSchema, input),
+    getDeliveryProfile: (signal?: AbortSignal) =>
+      sendAsUser('/delivery/profile', { schema: ownDeliveryPartnerSchema, signal }),
+    updateDeliveryProfile: (input: DeliveryPartnerInput) =>
+      save('PUT', '/delivery/profile', ownDeliveryPartnerSchema, input),
+    setDeliveryDocument: async (type: DeliveryDocumentType, file: File) =>
+      save('PUT', `/delivery/documents/${type}`, ownDeliveryPartnerSchema, {
+        uploadId: await upload('document', file),
+        fileName: file.name.slice(-120),
+      }),
+    submitDeliveryProfile: () => save('POST', '/delivery/submit', ownDeliveryPartnerSchema),
+    setAvailability: (input: AvailabilityInput) =>
+      save('PATCH', '/delivery/availability', ownDeliveryPartnerSchema, input),
+    sendLocation: (point: RiderLocationInput) => save('POST', '/delivery/location', nothing, point),
+    getDeliveryJob: (signal?: AbortSignal) =>
+      sendAsUser('/delivery/jobs', { schema: currentJobSchema, signal }),
+    acceptJob: (id: string) => jobStep(id, 'accept'),
+    rejectJob: (id: string) => jobStep(id, 'reject'),
+    pickUpJob: (id: string) => jobStep(id, 'pickup'),
+    completeJob: (id: string, input: CompleteDeliveryInput) => jobStep(id, 'complete', input),
+    failJob: (id: string, input: FailDeliveryInput) => jobStep(id, 'fail', input),
+    listDeliveries: (query: DeliveryHistoryQuery, signal?: AbortSignal) =>
+      sendAsUser(`/delivery/history${toQuery(query)}`, { schema: deliveryHistorySchema, signal }),
+    getEarnings: (signal?: AbortSignal) =>
+      sendAsUser('/delivery/earnings', { schema: earningsSchema, signal }),
+    trackOrder: (id: string, signal?: AbortSignal) =>
+      sendAsUser(`/orders/${id}/tracking`, { schema: trackingSchema, signal }),
 
     listAdminCuisines: (signal?: AbortSignal) =>
       sendAsUser('/admin/cuisines', { schema: adminCuisineListSchema, signal }),

@@ -1,9 +1,8 @@
 'use client';
 
 import { useBranches } from '@tastora/api-client/react';
-import { ButtonLink, QueryView, StatusTag } from '@tastora/ui';
+import { ButtonLink, PageTitle, QueryView, StatusTag } from '@tastora/ui';
 import { OrdersSwitch } from './orders-switch';
-import { PageTitle } from './parts';
 
 export function BranchList() {
   const query = useBranches();

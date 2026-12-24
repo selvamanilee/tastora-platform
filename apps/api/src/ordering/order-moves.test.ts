@@ -16,8 +16,10 @@ const ALLOWED = [
   'accepted cancelled restaurant',
   'preparing ready restaurant',
   'preparing cancelled restaurant',
-  'ready picked_up restaurant',
+  'ready picked_up rider',
   'ready cancelled restaurant',
+  'picked_up delivered rider',
+  'picked_up undelivered rider',
 ];
 
 describe('canMove', () => {

@@ -10,9 +10,13 @@ import {
   REQUIRED_DOCUMENTS,
 } from '@tastora/types';
 import {
+  ActionError,
   Button,
+  FileButton,
+  PageTitle,
   ProblemNotice,
   QueryView,
+  Section,
   StatusTag,
   type StatusTone,
   TextArea,
@@ -21,8 +25,6 @@ import {
 } from '@tastora/ui';
 import { useState } from 'react';
 import { CuisinePicker } from './cuisine-picker';
-import { FileButton } from './file-button';
-import { ActionError, PageTitle, Section } from './parts';
 import { PictureSetting } from './picture-setting';
 
 const DOCUMENTS: Record<DocumentType, string> = {

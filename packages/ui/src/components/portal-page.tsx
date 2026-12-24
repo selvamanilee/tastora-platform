@@ -14,14 +14,11 @@ export function PortalPage({
   tone,
   headline,
   description,
-  signedInMessage,
 }: {
   product: string;
   tone: Tone;
   headline: string;
   description: string;
-  /** For portals that have nothing to show a signed-in person yet. */
-  signedInMessage?: string;
 }) {
   const auth = useAuth();
   return (
@@ -41,9 +38,6 @@ export function PortalPage({
               <ButtonLink href="/register" className="bg-white text-leaf-deep hover:bg-steel">
                 Create an account
               </ButtonLink>
-            )}
-            {auth.status === 'signed-in' && signedInMessage && (
-              <p className="max-w-xl text-lg font-semibold">{signedInMessage}</p>
             )}
           </div>
         </div>

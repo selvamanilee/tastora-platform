@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ButtonLink } from '@tastora/ui';
+import { ButtonLink } from './button';
 
 export function PageTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (

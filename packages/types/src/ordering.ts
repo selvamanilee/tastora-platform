@@ -109,8 +109,11 @@ export const ORDER_STATUSES = [
   'accepted',
   'preparing',
   'ready',
-  /** Handed to whoever delivers it. */
+  /** With the delivery partner. */
   'picked_up',
+  'delivered',
+  /** Collected, but it could not be handed over. */
+  'undelivered',
   /** It was not paid in time. */
   'payment_failed',
   /** The restaurant said no, or did not answer. */

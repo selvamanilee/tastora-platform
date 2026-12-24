@@ -65,8 +65,8 @@ Anyone signed in can use these:
 | `PUT`, `DELETE /favourites/:id`                   | Add or remove one          |
 | `GET`, `PUT`, `DELETE /restaurants/:id/my-review` | Your review                |
 
-`PUT …/my-review` answers `PHONE_REQUIRED` without a verified phone number, and `OWN_RESTAURANT` for
-your own restaurant.
+`PUT …/my-review` answers `ORDER_REQUIRED` until an order from there has been delivered to you, and
+`OWN_RESTAURANT` for your own restaurant. `canReview` in the answer to `GET` says it beforehand.
 
 ### Cart and checkout
 
@@ -108,6 +108,7 @@ A customer's own orders. Anyone else's read as not found.
 | `GET /orders`              | Your orders, the latest first, by `page` and `pageSize`              |
 | `GET /orders/:id`          | One order: dishes, bill, payment, timeline                           |
 | `GET /orders/:id/timeline` | Only its statuses, with who set each and when                        |
+| `GET /orders/:id/tracking` | Who brings it, and on the way also where they are and the code       |
 | `POST /orders/:id/cancel`  | Cancel, until cooking starts                                         |
 | `POST /orders/:id/reorder` | Fill the cart with the same dishes. `replace: true` empties it first |
 
@@ -118,7 +119,7 @@ The owner's own restaurant, with `restaurant:manage`. Orders appear once they ar
 | `GET /restaurant/orders`, `/:id`     | `stage=active` (the default) or `past`, and optionally one `branchId` |
 | `POST /restaurant/orders/:id/accept` | Needs `prepMinutes`                                                   |
 | `POST /restaurant/orders/:id/reject` | Turn down a new order. Needs a `reason`                               |
-| `POST /restaurant/orders/:id/status` | `preparing`, then `ready`, then `picked_up`                           |
+| `POST /restaurant/orders/:id/status` | `preparing`, then `ready`. A delivery partner does the rest           |
 | `POST /restaurant/orders/:id/cancel` | Stop an accepted order. Needs a `reason`                              |
 
 `GET /notifications` lists the latest 30 for the app you are signed in to. `POST /notifications/read`
@@ -161,6 +162,44 @@ refund carries an `id`, a UUID made once for each intended refund: send the same
 | `BAD_SIGNATURE`                          | A webhook that Razorpay did not sign                                   |
 | `REFUND_TOO_LARGE`, `REFUND_EXISTS`      | More than is left to refund, or the id was used for a different refund |
 | `DAY_AHEAD`                              | The day to compare has not begun                                       |
+
+### Delivery
+
+`POST /delivery/onboarding` is open to anyone signed in. The rest needs `delivery:work` and works on
+the signed-in partner's own profile and jobs. Anyone else's job reads as not found.
+
+| Endpoint                                      | Purpose                                                                   |
+| --------------------------------------------- | ------------------------------------------------------------------------- |
+| `POST /delivery/onboarding`                   | Apply, and become a delivery partner                                      |
+| `GET`, `PUT /delivery/profile`                | Status, vehicle, documents and what is missing                            |
+| `PUT /delivery/documents/:type`               | Supply a document                                                         |
+| `POST /delivery/submit`                       | Send for approval                                                         |
+| `PATCH /delivery/availability`                | Go online or offline                                                      |
+| `POST /delivery/location`                     | Where the partner is. Send it every 10 seconds while online or on a job   |
+| `GET /delivery/jobs`                          | The one offer or job there is now, as `job`, or `null`                    |
+| `POST /delivery/jobs/:id/accept`, `reject`    | Answer an offer. `reject` also gives up a job until the food is collected |
+| `POST /delivery/jobs/:id/pickup`              | The food is in hand. Needs a `ready` order                                |
+| `POST /delivery/jobs/:id/complete`            | Handed over. Needs the customer's `code`                                  |
+| `POST /delivery/jobs/:id/fail`                | Could not be handed over. Needs a `reason`                                |
+| `GET /delivery/history`, `/delivery/earnings` | Finished deliveries, and sums for today, this week and all time           |
+
+| Endpoint                                                                      | Permission                 |
+| ----------------------------------------------------------------------------- | -------------------------- |
+| `GET /admin/delivery-partners`, `/:id`                                        | `delivery-partners:read`   |
+| `POST /admin/delivery-partners/:id/approve`, `reject`, `suspend`, `reinstate` | `delivery-partners:review` |
+| `PUT /admin/delivery-partners/:id/documents/:documentId/review`               | `delivery-partners:review` |
+| `POST /admin/delivery-partners/:id/documents/:documentId/open`                | `delivery-partners:review` |
+| `GET`, `PUT /admin/delivery-pay`                                              | `charges:manage`           |
+
+| Error                                  | Meaning                                                              |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `OFFER_GONE`, `JOB_GONE`               | It was answered, ran out, or went to someone else                    |
+| `NOT_READY`, `NOT_COLLECTED`           | The step before this one has not happened                            |
+| `ALREADY_COLLECTED`                    | Too late to give it up                                               |
+| `WRONG_CODE`                           | Not the customer's code. After five, 429 for up to 15 minutes        |
+| `NOT_THERE_YET`                        | Too far from the address, or no recent location, to give this reason |
+| `NOT_APPROVED`, `DETAILS_LOCKED`       | The application's status does not allow this                         |
+| `SETUP_INCOMPLETE`, `CONTACT_REQUIRED` | Documents, or the account's name or phone number, are missing        |
 
 ### Restaurant owners
 
@@ -217,6 +256,11 @@ minute per client address, except `/health` and `/health/ready`.
 
 Same host, default path. The origin is checked on every connection, WebSocket included.
 
-| Event          | Sent          | Payload          |
-| -------------- | ------------- | ---------------- |
-| `system.ready` | On connection | `{ serverTime }` |
+| Event               | Sent                                        | Payload                                |
+| ------------------- | ------------------------------------------- | -------------------------------------- |
+| `system.ready`      | On connection                               | `{ serverTime }`                       |
+| `delivery.location` | When the partner with your food reports one | `{ orderId, latitude, longitude, at }` |
+
+To receive locations, send `order.track` with `{ orderId, accessToken }`. It answers `{ ok }`, and is
+`true` only for the customer whose order is on its way. It lasts five minutes: send it again before
+then, with a current token. It ends for everyone when the order is handed over.

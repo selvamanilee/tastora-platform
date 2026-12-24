@@ -3,9 +3,8 @@
 import { useAction, useApi, useInvalidate } from '@tastora/api-client/react';
 import { setHoursSchema } from '@tastora/schemas';
 import type { Branch } from '@tastora/types';
-import { Button, TextField } from '@tastora/ui';
+import { ActionError, Button, TextField } from '@tastora/ui';
 import { useState } from 'react';
-import { ActionError } from './parts';
 
 /** Monday first, as weeks are written in India. */
 const DAYS = [

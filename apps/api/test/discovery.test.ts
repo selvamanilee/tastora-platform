@@ -1,5 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { isOpenAt } from '@tastora/schemas';
-import type { FoodType, OpeningInterval, PublicRestaurantSummary } from '@tastora/types';
+import type {
+  FoodType,
+  OpeningInterval,
+  OrderStatus,
+  PublicRestaurantSummary,
+} from '@tastora/types';
 import { servingRestaurants, type ServingRow } from '../src/discovery/service-area';
 import { ALWAYS } from './restaurant-support';
 import { startApp } from './support';
@@ -94,14 +100,49 @@ async function restaurant(
   return { ...row, items };
 }
 
-/** A signed-in customer, with a phone number unless told otherwise. */
-async function customer(email: string, name = 'Asha Rao', hasPhone = true) {
+/** Writes a finished order straight to the database. */
+async function hadOrder(
+  customerId: string,
+  place: Awaited<ReturnType<typeof restaurant>>,
+  status: OrderStatus = 'delivered',
+) {
+  const amounts = {
+    subtotalPaise: 10_000,
+    discountPaise: 0,
+    packagingFeePaise: 0,
+    deliveryFeePaise: 0,
+    platformFeePaise: 0,
+    foodTaxPaise: 0,
+    serviceTaxPaise: 0,
+    totalPaise: 10_000,
+  };
+  await t.prisma.order.create({
+    data: {
+      ...amounts,
+      unit: '4B',
+      street: '12th Main',
+      landmark: '',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      pincode: '560038',
+      foodTaxBasisPoints: 500,
+      serviceTaxBasisPoints: 1800,
+      ...HOME,
+      customerId,
+      branchId: place.branches[0]!.id,
+      restaurantName: place.name,
+      branchName: 'Branch 0',
+      contactPhone: '+919876543210',
+      distanceMeters: 100,
+      idempotencyKey: randomUUID(),
+      status,
+    },
+  });
+}
+
+async function customer(email: string, name = 'Asha Rao') {
   const client = t.client();
   const { user } = await client.register(email, name);
-  if (hasPhone) {
-    const phone = `+9190000${String(nextOwner++).padStart(5, '0')}`;
-    await t.prisma.user.update({ where: { id: user.id }, data: { phone } });
-  }
   return { ...client, id: user.id };
 }
 
@@ -439,10 +480,13 @@ describe('reviews', () => {
   const REVIEW = { rating: 4, comment: 'Crisp dosa.' };
 
   it('publishes one review per person, which they can change or remove', async () => {
-    const { id } = await restaurant('Annapurna');
+    const place = await restaurant('Annapurna');
+    const { id } = place;
     const asha = await customer('asha@example.com');
+    await hadOrder(asha.id, place);
     const path = `/restaurants/${id}/my-review`;
-    expect((await asha.send('get', path).expect(200)).body).toEqual({ review: null });
+    const nothing = { review: null, canReview: true };
+    expect((await asha.send('get', path).expect(200)).body).toEqual(nothing);
     await asha.send('put', path, REVIEW).expect(200);
     await asha.send('put', path, { rating: 2, comment: 'Cold today.' }).expect(200);
 
@@ -459,13 +503,16 @@ describe('reviews', () => {
     expect((await list())[0]!.rating).toEqual({ average: null, count: 0 });
   });
 
-  it('needs an account with a phone number', async () => {
-    const { id } = await restaurant('Annapurna');
-    const path = `/restaurants/${id}/my-review`;
+  it('needs an order from there that was delivered', async () => {
+    const [place, other] = [await restaurant('Annapurna'), await restaurant('Other')];
+    const path = `/restaurants/${place.id}/my-review`;
     await t.client().send('put', path, REVIEW).expect(401);
-    const noPhone = await customer('nophone@example.com', 'Ravi', false);
-    const { body } = await noPhone.send('put', path, REVIEW).expect(403);
-    expect(body.error.code).toBe('PHONE_REQUIRED');
+    const ravi = await customer('ravi@example.com', 'Ravi');
+    await hadOrder(ravi.id, other);
+    await hadOrder(ravi.id, place, 'cancelled');
+    expect((await ravi.send('get', path)).body).toEqual({ review: null, canReview: false });
+    const { body } = await ravi.send('put', path, REVIEW).expect(403);
+    expect(body.error.code).toBe('ORDER_REQUIRED');
   });
 
   it('refuses the owner, bad ratings and hidden restaurants', async () => {
@@ -485,13 +532,15 @@ describe('reviews', () => {
   });
 
   it('touches only the review of the person asking', async () => {
-    const { id } = await restaurant('Annapurna');
+    const place = await restaurant('Annapurna');
+    const { id } = place;
     const [asha, ravi] = [await customer('asha@example.com'), await customer('ravi@example.com')];
     const path = `/restaurants/${id}/my-review`;
+    await hadOrder(asha.id, place);
     await asha.send('put', path, REVIEW).expect(200);
     await ravi.send('delete', path).expect(204);
     expect((await asha.send('get', path)).body.review).toMatchObject(REVIEW);
-    expect((await ravi.send('get', path)).body).toEqual({ review: null });
+    expect((await ravi.send('get', path)).body.review).toBeNull();
   });
 });
 

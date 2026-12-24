@@ -2,8 +2,7 @@
 
 import { useAction, useApi, useInvalidate } from '@tastora/api-client/react';
 import type { Branch } from '@tastora/types';
-import { Switch } from '@tastora/ui';
-import { ActionError } from './parts';
+import { ActionError, Switch } from '@tastora/ui';
 
 export function OrdersSwitch({ branch }: { branch: Branch }) {
   const { client } = useApi();

@@ -1,9 +1,7 @@
 'use client';
 
 import { useAction } from '@tastora/api-client/react';
-import { Button, Photo } from '@tastora/ui';
-import { FileButton } from './file-button';
-import { ActionError } from './parts';
+import { ActionError, Button, FileButton, Photo } from '@tastora/ui';
 
 /** Shows a picture and saves changes to it at once, apart from any form around it. */
 export function PictureSetting({

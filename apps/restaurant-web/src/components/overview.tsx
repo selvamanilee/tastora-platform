@@ -8,9 +8,17 @@ import {
   useRestaurant,
 } from '@tastora/api-client/react';
 import type { OwnRestaurant, RestaurantStatus, SetupStep } from '@tastora/types';
-import { Button, ButtonLink, QueryView, StatusTag, type StatusTone } from '@tastora/ui';
+import {
+  ActionError,
+  Button,
+  ButtonLink,
+  PageTitle,
+  QueryView,
+  Section,
+  StatusTag,
+  type StatusTone,
+} from '@tastora/ui';
 import { OrdersSwitch } from './orders-switch';
-import { ActionError, PageTitle, Section } from './parts';
 
 const STATUS: Record<RestaurantStatus, { tone: StatusTone; label: string; message: string }> = {
   draft: {

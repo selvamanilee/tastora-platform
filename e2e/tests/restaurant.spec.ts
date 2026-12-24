@@ -1,13 +1,11 @@
 import { randomInt } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import {
-  ADMIN,
   clearLimits,
   expectNoSidewaysScroll,
-  grantAdmin,
   PARTNER,
-  PASSWORD,
   register,
+  signInAsAdmin,
   uniqueEmail,
 } from './support';
 
@@ -37,18 +35,6 @@ async function registerRestaurant(page: Page, name: string) {
 
 const openSection = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
-
-async function signInAsAdmin(page: Page) {
-  const email = uniqueEmail('admin');
-  const visitor = await page.context().browser()!.newContext();
-  await register(await visitor.newPage(), 'http://localhost:3000', 'Admin', email);
-  await visitor.close();
-  grantAdmin(email);
-  await page.goto(`${ADMIN}/restaurants`);
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-}
 
 test('a restaurant goes from registration to approval', async ({ page, browser, request }) => {
   test.setTimeout(60_000);

@@ -3,6 +3,7 @@
 import { ApiError } from '@tastora/api-client';
 import { useOrder } from '@tastora/api-client/react';
 import { formatOrderNumber, formatPaise } from '@tastora/schemas';
+import type { OrderStatus } from '@tastora/types';
 import { ButtonLink, FoodMark, QueryView } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
@@ -11,8 +12,12 @@ import { Bill } from './bill';
 import { describeOptions } from './cart-page';
 import { OrderActions } from './order-actions';
 import { OrderProgress, OrderStatusTag, OrderTimeline } from './order-progress';
+import { OrderTracking } from './order-tracking';
 import { PaymentPanel, type PaymentPanelProps } from './payment-panel';
 import { PaymentHistory } from './payment-history';
+
+/** From when a delivery partner can be on the job until the food is handed over. */
+const TRACKED: OrderStatus[] = ['preparing', 'ready', 'picked_up'];
 
 export function OrderView({ id }: { id: string }) {
   // A payment that Razorpay reported to this page, but that we could not check yet.
@@ -58,6 +63,7 @@ function Details({ order, isConfirming, onConfirming }: PaymentPanelProps) {
       ) : (
         <OrderProgress order={order} />
       )}
+      {TRACKED.includes(order.status) && <OrderTracking order={order} />}
       <OrderActions order={order} />
       <div className="mt-9 grid items-start gap-9 lg:grid-cols-[1fr_22rem] lg:gap-14">
         <div className="space-y-9">

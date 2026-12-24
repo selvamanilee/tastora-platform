@@ -29,7 +29,9 @@ const NOW: Record<OrderStatus, string> = {
   accepted: 'This order has been accepted, but isn’t being made yet.',
   preparing: 'This order is already being made.',
   ready: 'This order is ready.',
-  picked_up: 'This order has already left the kitchen.',
+  picked_up: 'This order is already on its way.',
+  delivered: 'This order has been delivered.',
+  undelivered: 'This order couldn’t be delivered.',
   payment_failed: 'This order wasn’t paid in time.',
   rejected: 'This order was turned down.',
   cancelled: 'This order has been cancelled.',
@@ -79,6 +81,7 @@ export class OrderStatusService {
       data: { orderId, status: to, actor, actorId, reason, at },
     });
     const refunds = isStopped(to) ? await this.giveBack(tx, orderId) : [];
+    if (isStopped(to)) await this.sendRiderAway(tx, order);
 
     // An order that was answered is not new any more.
     if (order.status === 'placed') await this.notifications.settle(tx, orderId, 'partner');
@@ -104,6 +107,26 @@ export class OrderStatusService {
       });
     }
     return refunds;
+  }
+
+  /** Frees the delivery partner who was asked or on the way to collect it. */
+  private async sendRiderAway(tx: Tx, { id, number }: OrderRow): Promise<void> {
+    const open = await tx.deliveryAssignment.findFirst({
+      where: { orderId: id, status: { in: ['offered', 'accepted'] } },
+      include: { partner: { select: { userId: true } } },
+    });
+    if (!open) return;
+    await tx.deliveryAssignment.update({
+      where: { id: open.id },
+      data: { status: 'cancelled', endedAt: new Date() },
+    });
+    if (open.status !== 'accepted') return;
+    await this.notifications.add(tx, {
+      userId: open.partner.userId,
+      audience: 'delivery',
+      orderId: id,
+      message: `Order ${formatOrderNumber(number)} was cancelled. You don’t need to collect it.`,
+    });
   }
 
   /** Lets go of payments that did not happen, and sets aside what did to go back. */
@@ -138,6 +161,7 @@ function newsForRestaurant(order: Named, to: OrderStatus, actor: OrderActor): st
   if (to === 'rejected' && actor === 'system') {
     return `${name} was turned down because nobody answered in time.`;
   }
+  if (to === 'undelivered') return `${name} couldn’t be delivered to the customer.`;
   return null;
 }
 
@@ -151,7 +175,11 @@ function newsForCustomer(
     case 'accepted':
       return `${restaurantName} accepted your order.`;
     case 'picked_up':
-      return `Your order from ${restaurantName} has left the kitchen.`;
+      return `Your order from ${restaurantName} is on its way.`;
+    case 'delivered':
+      return `Your order from ${restaurantName} was delivered.`;
+    case 'undelivered':
+      return `Your order from ${restaurantName} couldn’t be delivered.`;
     case 'payment_failed':
       return `Your order from ${restaurantName} was cancelled because it wasn’t paid in time.`;
     case 'rejected':

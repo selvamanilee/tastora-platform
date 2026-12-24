@@ -1,16 +1,18 @@
 'use client';
 
 import {
+  type AdminDeliveryPartnerListQuery,
   type AdminPaymentListQuery,
   type AdminRefundListQuery,
   type AdminRestaurantListQuery,
+  type DeliveryHistoryQuery,
   type DishSearchQuery,
   type LocationQuery,
   MIN_SEARCH_LENGTH,
   type OrderListQuery,
   type ReconciliationListQuery,
-  type RestaurantOrderListQuery,
   type RestaurantListQuery,
+  type RestaurantOrderListQuery,
   type UserListQuery,
 } from '@tastora/schemas';
 import {
@@ -23,16 +25,19 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  KITCHEN_STATUSES,
-  type NotificationList,
-  type OrderStatus,
   type AppName,
+  type ClientToServerEvents,
   type CurrentCart,
   type GeoPoint,
+  KITCHEN_STATUSES,
+  type NotificationList,
   type Order,
+  type OrderStatus,
   type Page,
   type PublicRestaurantSummary,
   type ServerToClientEvents,
+  type Tracking,
+  TRACKING_LASTS_MS,
 } from '@tastora/types';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
@@ -43,7 +48,9 @@ const STATUS_REFRESH_MS = 15_000;
 const CONFIRM_REFRESH_MS = 5_000;
 const ORDERS_REFRESH_MS = 10_000;
 const NEWS_REFRESH_MS = 30_000;
-const IN_KITCHEN: readonly OrderStatus[] = KITCHEN_STATUSES;
+const JOB_REFRESH_MS = 5_000;
+/** Others move these on: the kitchen, then the delivery partner. */
+const UNDER_WAY: readonly OrderStatus[] = [...KITCHEN_STATUSES, 'picked_up'];
 
 interface ApiContextValue {
   baseUrl: string;
@@ -305,7 +312,7 @@ export function useOrder(id: string, isConfirming = false) {
     queryKey: ['order', id],
     queryFn: ({ signal }) => client.getOrder(id, signal),
     refetchInterval: ({ state: { data } }) => {
-      if (data && IN_KITCHEN.includes(data.status)) return ORDERS_REFRESH_MS;
+      if (data && UNDER_WAY.includes(data.status)) return ORDERS_REFRESH_MS;
       if (data?.status !== 'awaiting_payment') return false;
       const { due, attempts } = data.payment;
       if (isConfirming || !due || attempts.some(({ status }) => status === 'authorized')) {
@@ -313,6 +320,87 @@ export function useOrder(id: string, isConfirming = false) {
       }
       return Math.max(CONFIRM_REFRESH_MS, new Date(due.payBy).getTime() - Date.now());
     },
+  });
+}
+
+/**
+ * Where an order is. The location arrives over Socket.IO as the partner moves. Asking again now and
+ * then finds everything else, and the location too when that connection fails.
+ */
+export function useTracking(orderId: string, isOnTheWay: boolean) {
+  const { client, baseUrl } = useApi();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!isOnTheWay) return;
+    const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(baseUrl);
+    const follow = () => {
+      const accessToken = client.getAccessToken();
+      if (accessToken) socket.emit('order.track', { orderId, accessToken }, () => {});
+    };
+    socket.on('connect', follow);
+    const timer = setInterval(follow, TRACKING_LASTS_MS / 5);
+    socket.on('delivery.location', ({ location }) => {
+      queryClient.setQueryData<Tracking>(
+        ['tracking', orderId],
+        (before) => before && { ...before, location },
+      );
+    });
+    return () => {
+      clearInterval(timer);
+      socket.close();
+    };
+  }, [baseUrl, client, isOnTheWay, orderId, queryClient]);
+
+  return useQuery({
+    queryKey: ['tracking', orderId],
+    queryFn: ({ signal }) => client.trackOrder(orderId, signal),
+    refetchInterval: ORDERS_REFRESH_MS,
+    staleTime: 0,
+  });
+}
+
+export function useDeliveryProfile(enabled = true) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['delivery-profile'],
+    queryFn: ({ signal }) => client.getDeliveryProfile(signal),
+    enabled,
+    // Tastora takes partners offline who don't answer.
+    refetchInterval: NEWS_REFRESH_MS,
+    refetchIntervalInBackground: true,
+  });
+}
+
+/** The offer or job of the signed-in partner. Looks for the next one also in the background. */
+export function useDeliveryJob(enabled = true) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['delivery-job'],
+    queryFn: ({ signal }) => client.getDeliveryJob(signal),
+    enabled,
+    staleTime: 0,
+    refetchInterval: JOB_REFRESH_MS,
+    refetchIntervalInBackground: true,
+  });
+}
+
+export function useEarnings() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['earnings'],
+    queryFn: ({ signal }) => client.getEarnings(signal),
+    staleTime: 0,
+  });
+}
+
+export function useDeliveries(query: DeliveryHistoryQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['deliveries', query],
+    queryFn: ({ signal }) => client.listDeliveries(query, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
   });
 }
 
@@ -502,6 +590,31 @@ export function useAdminRestaurant(id: string) {
   });
 }
 
+export function useAdminDeliveryPartners(query: AdminDeliveryPartnerListQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-delivery-partners', 'list', query],
+    queryFn: ({ signal }) => client.listAdminDeliveryPartners(query, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAdminDeliveryPartner(id: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-delivery-partners', 'one', id],
+    queryFn: ({ signal }) => client.getAdminDeliveryPartner(id, signal),
+  });
+}
+
+export function useDeliveryPay() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['admin-delivery-pay'],
+    queryFn: ({ signal }) => client.getDeliveryPay(signal),
+  });
+}
+
 export function useAdminCuisines() {
   const { client } = useApi();
   return useQuery({
@@ -515,12 +628,18 @@ type QueryKey =
   | 'admin-charges'
   | 'admin-coupons'
   | 'admin-cuisines'
+  | 'admin-delivery-partners'
+  | 'admin-delivery-pay'
   | 'admin-payment-settings'
   | 'admin-payments'
   | 'admin-reconciliations'
   | 'admin-restaurants'
   | 'branches'
   | 'cart'
+  | 'deliveries'
+  | 'delivery-job'
+  | 'delivery-profile'
+  | 'earnings'
   | 'menu'
   | 'notifications'
   | 'order'

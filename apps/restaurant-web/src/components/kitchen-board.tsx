@@ -9,6 +9,7 @@ import {
   type RestaurantOrder,
 } from '@tastora/types';
 import {
+  ActionError,
   Button,
   Dialog,
   NewsList,
@@ -18,8 +19,7 @@ import {
   useForm,
 } from '@tastora/ui';
 import { useState } from 'react';
-import { DishLines, formatTime, OrdersNav, REASON_LABEL } from './order-parts';
-import { ActionError } from './parts';
+import { describeRider, DishLines, formatTime, OrdersNav, REASON_LABEL } from './order-parts';
 
 /** Everything the kitchen is working on. One hundred orders is more than any kitchen has at once. */
 export const QUEUE = { stage: 'active', page: 1, pageSize: 100 } as const;
@@ -33,7 +33,6 @@ const COLUMNS: { status: OrderStatus; title: string; empty: string }[] = [
 const NEXT: Partial<Record<OrderStatus, { step: KitchenStep; label: string }>> = {
   accepted: { step: 'preparing', label: 'Start cooking' },
   preparing: { step: 'ready', label: 'Mark as ready' },
-  ready: { step: 'picked_up', label: 'Mark as handed over' },
 };
 const PREP_MINUTES = [10, 15, 20, 30, 45, 60, 90];
 
@@ -118,6 +117,9 @@ function Ticket({ order, showBranch }: { order: RestaurantOrder; showBranch: boo
         {showBranch && <span className="block text-muted-foreground">{branchName}</span>}
       </p>
       <DishLines lines={order.lines} />
+      {(status === 'ready' || order.rider) && (
+        <p className="mt-4 border-t border-border pt-3">{describeRider(order)}</p>
+      )}
       <div className="mt-4 space-y-3">
         {isNew && (
           <>

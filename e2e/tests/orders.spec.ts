@@ -1,40 +1,9 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
-import { startOrder } from './ordering-support';
-import {
-  clearLimits,
-  CUSTOMER,
-  expectNoSidewaysScroll,
-  PARTNER,
-  register,
-  sql,
-  uniqueEmail,
-} from './support';
+import { expect, test } from '@playwright/test';
+import { openKitchen, payInCash, startOrder } from './ordering-support';
+import { clearLimits, CUSTOMER, expectNoSidewaysScroll } from './support';
 
 test.beforeEach(clearLimits);
 
-/** Signs a new owner in to the partner portal, and gives them the restaurant. */
-async function openKitchen(browser: Browser, restaurant: string): Promise<Page> {
-  // The same size of screen as the customer's.
-  const context = await browser.newContext(test.info().project.use);
-  const page = await context.newPage();
-  const email = uniqueEmail('owner');
-  await register(page, PARTNER, 'Ravi', email);
-  await sql(
-    `INSERT INTO user_roles (user_id, role_id)
-     SELECT users.id, roles.id FROM users, roles
-     WHERE email = $1 AND roles.name = 'restaurant_owner' ON CONFLICT DO NOTHING`,
-    [email],
-  );
-  await sql(
-    'UPDATE restaurants SET owner_id = (SELECT id FROM users WHERE email = $1) WHERE name = $2',
-    [email, restaurant],
-  );
-  await page.goto(`${PARTNER}/orders`);
-  return page;
-}
-
-const payInCash = (page: Page) =>
-  page.getByRole('button', { name: 'Pay in cash on delivery' }).click();
 /** The customer's page looks again every ten seconds. */
 const SOON = { timeout: 15_000 };
 
@@ -66,16 +35,13 @@ test('an order goes from the customer through the kitchen', async ({ page, brows
   await expect(page.getByText(/is making your food/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel this order' })).toBeHidden();
   await ticket.getByRole('button', { name: 'Mark as ready' }).click();
-  await ticket.getByRole('button', { name: 'Mark as handed over' }).click();
-  await expect(ticket).toBeHidden();
-  await portal.getByRole('link', { name: 'Past orders' }).click();
-  await expect(portal.getByRole('list', { name: 'Past orders' })).toContainText('Handed over');
+  await expect(ticket).toContainText('We’re finding someone to collect this.');
   await expectNoSidewaysScroll(portal);
 
   await page.reload();
-  await expect(page.getByText('Your food has left the kitchen.')).toBeVisible();
+  await expect(page.getByText('Your food is packed and waiting to be collected.')).toBeVisible();
   const timeline = page.getByRole('region', { name: 'What happened so far' });
-  await expect(timeline.getByRole('listitem')).toHaveCount(6);
+  await expect(timeline.getByRole('listitem')).toHaveCount(5);
   await expectNoSidewaysScroll(page);
   await portal.context().close();
 });

@@ -3,6 +3,7 @@ import type { ReconciliationListQuery } from '@tastora/schemas';
 import type { Page, Reconciliation, ReconciliationSummary } from '@tastora/types';
 import { ApiException } from '../common/api-exception';
 import { recordAudit } from '../common/audit';
+import { dayInIndia, startOfDay } from '../common/india';
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { notFound } from '../restaurants/restaurant-access.service';
@@ -10,15 +11,10 @@ import { GatewaySyncService } from './gateway-sync.service';
 import { PaymentGateway, type Period } from './payment-gateway';
 
 const DAY_MS = 24 * 60 * 60_000;
-const INDIA_OFFSET_MS = 5.5 * 60 * 60_000;
-
-/** `2026-12-24` in India. */
-export const dayInIndia = (at: Date): string =>
-  new Date(at.getTime() + INDIA_OFFSET_MS).toISOString().slice(0, 10);
 
 /** From midnight to the last second, in India. */
 export function periodOf(day: string): Period {
-  const from = new Date(`${day}T00:00:00+05:30`);
+  const from = startOfDay(day);
   return { from, to: new Date(from.getTime() + DAY_MS - 1000) };
 }
 

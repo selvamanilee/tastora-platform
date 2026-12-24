@@ -58,7 +58,7 @@ async function placed(provider: 'cash' | 'razorpay' = 'cash') {
 }
 
 describe('an order’s way through the kitchen', () => {
-  it('goes from new to handed over, and keeps its history', async () => {
+  it('goes from new to ready, and keeps its history', async () => {
     const { asha, portal, kitchen, id } = await placed();
     const [waiting] = await queue(portal);
     expect(waiting).toMatchObject({ id, status: 'placed', customerName: 'Asha', foodPaise: 5000 });
@@ -69,12 +69,9 @@ describe('an order’s way through the kitchen', () => {
     const { body: accepted } = await kitchen.accept(25).expect(200);
     expect(accepted).toMatchObject({ status: 'accepted', answerBy: null });
     expect(new Date(accepted.readyBy).getTime()).toBeGreaterThan(Date.now() + 24 * MINUTE);
-    for (const status of ['preparing', 'ready', 'picked_up']) {
+    for (const status of ['preparing', 'ready']) {
       expect((await kitchen.step(status).expect(200)).body.status).toBe(status);
     }
-    expect(await queue(portal)).toEqual([]);
-    expect(await queue(portal, '?stage=past')).toHaveLength(1);
-
     const order = await asha.read();
     expect(order.timeline.map(({ status, actor }) => [status, actor])).toEqual([
       ['awaiting_payment', 'customer'],
@@ -82,7 +79,6 @@ describe('an order’s way through the kitchen', () => {
       ['accepted', 'restaurant'],
       ['preparing', 'restaurant'],
       ['ready', 'restaurant'],
-      ['picked_up', 'restaurant'],
     ]);
     const { body } = await asha.send('get', `/orders/${id}/timeline`).expect(200);
     expect(body).toEqual(order.timeline);
@@ -115,7 +111,6 @@ describe('an order’s way through the kitchen', () => {
       expect(errorCode(await sent.expect(409))).toBe('ORDER_MOVED_ON');
     await refused(kitchen.step('preparing'));
     await refused(kitchen.step('ready'));
-    await refused(kitchen.step('picked_up'));
     await refused(kitchen.cancel());
     await kitchen.accept().expect(200);
     await refused(kitchen.reject());
@@ -124,10 +119,9 @@ describe('an order’s way through the kitchen', () => {
     await refused(kitchen.accept());
     await kitchen.step('ready').expect(200);
     await refused(kitchen.step('preparing'));
-    await kitchen.step('picked_up').expect(200);
-    await refused(kitchen.cancel());
-    expect((await asha.read()).status).toBe('picked_up');
-    // Statuses that are not the kitchen's to set.
+    expect((await asha.read()).status).toBe('ready');
+    // Statuses that are not the kitchen's to set. Only a delivery partner takes food away.
+    await kitchen.step('picked_up').expect(400);
     await kitchen.step('placed').expect(400);
     await kitchen.step('delivered').expect(400);
   });

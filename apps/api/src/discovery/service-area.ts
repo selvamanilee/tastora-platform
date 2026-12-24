@@ -1,8 +1,6 @@
-import type { LocationQuery } from '@tastora/schemas';
+import { type LocationQuery, EARTH_DIAMETER_METERS } from '@tastora/schemas';
 import type { Rating, Service } from '@tastora/types';
 import { Prisma } from '../generated/prisma/client';
-
-export const EARTH_DIAMETER_METERS = 12_742_000;
 
 /** The one rule for what the public can see. `servingRestaurants` applies the same one in SQL. */
 export const discoverable = {

@@ -3,7 +3,7 @@ import type { FakeEvent } from '@tastora/fake-razorpay';
 import type { AdminPayment, Order, PaymentStart, Reconciliation } from '@tastora/types';
 import request from 'supertest';
 import { PaymentJobsService } from '../src/payments/payment-jobs.service';
-import { dayInIndia } from '../src/payments/reconciliation.service';
+import { dayInIndia } from '../src/common/india';
 import { CHARGES, errorCode, eventually, orderingTools } from './ordering-support';
 import { startApp, type TestApp } from './support';
 

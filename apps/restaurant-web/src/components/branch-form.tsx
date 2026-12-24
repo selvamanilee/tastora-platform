@@ -3,10 +3,9 @@
 import { useApi, useInvalidate } from '@tastora/api-client/react';
 import { type BranchInput, branchSchema, parseRupees, toRupeeText } from '@tastora/schemas';
 import type { Branch } from '@tastora/types';
-import { Button, ProblemNotice, TextField, useForm } from '@tastora/ui';
+import { BackLink, Button, PageTitle, ProblemNotice, TextField, useForm } from '@tastora/ui';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { BackLink, PageTitle } from './parts';
 
 const toNumber = (text: string) => (text.trim() ? Number(text) : undefined);
 

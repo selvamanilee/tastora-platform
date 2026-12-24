@@ -88,4 +88,6 @@ export interface Review {
 
 export interface OwnReview {
   review: Review | null;
+  /** Needs an order from there that was delivered. */
+  canReview: boolean;
 }

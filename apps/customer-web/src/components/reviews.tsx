@@ -136,15 +136,8 @@ function OwnReviewArea({ restaurantId }: { restaurantId: string }) {
       />
     );
   }
-  if (!auth.user.phone) {
-    return (
-      <>
-        <p>Reviews need a mobile number, so that each person has one voice. It is never shown.</p>
-        <ButtonLink href="/account" variant="outline" className="mt-3">
-          Add a mobile number
-        </ButtonLink>
-      </>
-    );
+  if (!data.canReview) {
+    return <p>You can write a review once an order from here has been delivered to you.</p>;
   }
   return (
     <ReviewForm restaurantId={restaurantId} review={data.review} onDone={() => setEditing(false)} />
