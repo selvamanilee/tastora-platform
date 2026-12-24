@@ -6,6 +6,7 @@ import { CartService } from './cart.service';
 import { ChargesService } from './charges.service';
 import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
+import { CommissionService } from './commission.service';
 import { CouponsService } from './coupons.service';
 import { OrderStatusService } from './order-status.service';
 import { OrderViewsService } from './order-views.service';
@@ -20,11 +21,18 @@ import { PaymentMethodsService } from './payment-methods.service';
     CheckoutService,
     CouponsService,
     ChargesService,
+    CommissionService,
     AddressesService,
     OrderViewsService,
     OrderStatusService,
     PaymentMethodsService,
   ],
-  exports: [CartService, OrderStatusService, OrderViewsService, PaymentMethodsService],
+  exports: [
+    CartService,
+    CommissionService,
+    OrderStatusService,
+    OrderViewsService,
+    PaymentMethodsService,
+  ],
 })
 export class OrderingModule {}

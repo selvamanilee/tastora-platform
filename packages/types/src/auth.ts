@@ -4,6 +4,8 @@ export const ROLES = [
   'restaurant_staff',
   'delivery_partner',
   'support_agent',
+  'operations_manager',
+  'finance_manager',
   'admin',
 ] as const;
 export type Role = (typeof ROLES)[number];
@@ -22,54 +24,78 @@ export const APP_ROLES: Record<AppName, readonly Role[]> = {
   customer: ['customer'],
   partner: ['restaurant_owner', 'restaurant_staff'],
   delivery: ['delivery_partner'],
-  admin: ['support_agent', 'admin'],
+  admin: ['support_agent', 'operations_manager', 'finance_manager', 'admin'],
 };
 
-export const PERMISSIONS = [
+/** What staff can be allowed to do. An administrator chooses it for each role. */
+export const STAFF_PERMISSIONS = [
+  /** Money and activity across the platform, and downloads. */
+  'reports:read',
+  'orders:read',
+  /** Stop an order, or finish one that got stuck. */
+  'orders:manage',
   'users:read',
-  'users:manage-roles',
-  /** Always limited to the restaurant the person owns. */
-  'restaurant:manage',
+  'users:suspend',
   'restaurants:read',
   'restaurants:review',
   'cuisines:manage',
-  'coupons:manage',
-  'charges:manage',
+  'delivery-partners:read',
+  'delivery-partners:review',
   'payments:read',
   /** Refunds and reconciliation. */
   'payments:manage',
+  'settlements:read',
+  /** Pay restaurants and delivery partners, and correct what they are owed. */
+  'settlements:manage',
+  'coupons:manage',
+  /** Fees, taxes, commission and what delivery partners are paid. */
+  'charges:manage',
+  'support:work',
+  'reviews:moderate',
+  'audit:read',
+] as const;
+export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
+
+export const PERMISSIONS = [
+  ...STAFF_PERMISSIONS,
+  /** Only administrators. Anyone else could use them to give themselves the rest. */
+  'users:manage-roles',
+  'permissions:manage',
+  /** Always limited to the restaurant the person owns. */
+  'restaurant:manage',
   /** Always limited to the person's own profile and jobs. */
   'delivery:work',
-  'delivery-partners:read',
-  'delivery-partners:review',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
-/** Each phase adds the permissions its endpoints need. */
-export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+/** Changing something needs seeing it first. */
+export const PERMISSION_NEEDS: Partial<Record<StaffPermission, StaffPermission>> = {
+  'orders:manage': 'orders:read',
+  'users:suspend': 'users:read',
+  'restaurants:review': 'restaurants:read',
+  'delivery-partners:review': 'delivery-partners:read',
+  'payments:manage': 'payments:read',
+  'settlements:manage': 'settlements:read',
+};
+
+/** Staff roles whose permissions an administrator can change. */
+export const STAFF_ROLES = ['support_agent', 'operations_manager', 'finance_manager'] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+
+/** Rights that nobody can change. */
+export const FIXED_PERMISSIONS: Record<Exclude<Role, StaffRole>, readonly Permission[]> = {
   customer: [],
   restaurant_owner: ['restaurant:manage'],
   restaurant_staff: [],
   delivery_partner: ['delivery:work'],
-  support_agent: ['users:read', 'restaurants:read', 'payments:read', 'delivery-partners:read'],
-  admin: [
-    'users:read',
-    'users:manage-roles',
-    'restaurants:read',
-    'restaurants:review',
-    'cuisines:manage',
-    'coupons:manage',
-    'charges:manage',
-    'payments:read',
-    'payments:manage',
-    'delivery-partners:read',
-    'delivery-partners:review',
-  ],
+  admin: [...STAFF_PERMISSIONS, 'users:manage-roles', 'permissions:manage'],
 };
 
-export function permissionsFor(roles: readonly Role[], app: AppName): Permission[] {
-  const effective = roles.filter((role) => APP_ROLES[app].includes(role));
-  return [...new Set(effective.flatMap((role) => ROLE_PERMISSIONS[role]))];
+export interface RolePermissions {
+  role: StaffRole;
+  permissions: StaffPermission[];
+  /** How many people have the role. */
+  people: number;
 }
 
 export interface CurrentUser {
@@ -103,7 +129,8 @@ export interface SessionInfo {
   isCurrent: boolean;
 }
 
-export type UserStatus = 'active' | 'suspended';
+export const USER_STATUSES = ['active', 'suspended'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
 
 export interface UserSummary {
   id: string;

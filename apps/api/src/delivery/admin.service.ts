@@ -13,6 +13,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { notFound } from '../restaurants/restaurant-access.service';
 import { StorageService } from '../storage/storage.service';
 import { documentKey } from '../storage/uploads.service';
+import { PartnerAccountsService } from './accounts.service';
 import { DeliveryJobsService } from './jobs.service';
 import { lockPartner } from './partner-access';
 import { missingDocuments, partnerParts, toOwnPartner } from './views';
@@ -40,6 +41,7 @@ export class AdminDeliveryPartnersService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly jobs: DeliveryJobsService,
+    private readonly accounts: PartnerAccountsService,
   ) {}
 
   async list(query: AdminDeliveryPartnerListQuery): Promise<Page<AdminDeliveryPartnerSummary>> {
@@ -93,6 +95,7 @@ export class AdminDeliveryPartnersService {
       person: { id: user.id, name: user.name, email: user.email, phone: user.phone },
       submittedAt: row.submittedAt?.toISOString() ?? null,
       earned: await this.jobs.earned(id),
+      account: await this.accounts.get(id),
     };
   }
 

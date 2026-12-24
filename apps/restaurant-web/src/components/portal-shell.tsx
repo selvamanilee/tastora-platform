@@ -11,7 +11,10 @@ const LINKS = [
   { href: '/orders', label: 'Orders' },
   { href: '/menu', label: 'Menu' },
   { href: '/branches', label: 'Branches' },
+  { href: '/reports', label: 'Reports' },
+  { href: '/settlements', label: 'Settlements' },
   { href: '/details', label: 'Details' },
+  { href: '/support', label: 'Help' },
 ].map((link) => ({ ...link, permission: 'restaurant:manage' as const }));
 
 /** New orders that wait for an answer, on every page of the portal. */

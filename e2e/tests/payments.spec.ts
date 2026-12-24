@@ -7,6 +7,7 @@ import {
   expectNoSidewaysScroll,
   grantAdmin,
   PASSWORD,
+  openSection,
   register,
   uniqueEmail,
 } from './support';
@@ -110,7 +111,7 @@ test('an administrator refunds part of a payment and compares the day', async ({
   await expect(staff.getByText('Asked for by Meera')).toBeVisible();
   await expectNoSidewaysScroll(staff);
 
-  await staff.getByRole('link', { name: 'Payments', exact: true }).click();
+  await openSection(staff, 'Payments');
   await staff.getByRole('link', { name: 'Refunds' }).click();
   await expect(staff.getByRole('row').filter({ hasText: kitchen })).toContainText('Rice was cold');
   await staff.getByRole('link', { name: 'Reconciliation' }).click();

@@ -11,6 +11,7 @@ import {
   register,
   uniqueEmail,
   uniquePhone,
+  openSection,
 } from './support';
 
 test.beforeEach(clearLimits);
@@ -126,21 +127,25 @@ test('an administrator changes someone’s roles, and a customer cannot get in',
 
   await signIn(page, adminEmail);
   await expect(page).toHaveURL(`${ADMIN}/users`);
-  await page.getByLabel('Search by name, email or phone').fill(otherEmail);
+  await page.getByLabel('Search', { exact: true }).fill(otherEmail);
   await expect(page.getByText('1 user', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Change roles for Meera' }).click();
+  await page.getByRole('link', { name: 'Meera' }).click();
+  await page.getByRole('button', { name: 'Change roles' }).click();
   await page.getByRole('checkbox', { name: 'Support agent' }).check();
   await page.getByRole('button', { name: 'Save roles' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page.getByRole('cell', { name: 'Customer, Support agent' })).toBeVisible();
+  await expect(page.getByText('Customer, Support agent')).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   // Support can look, but gets no controls for changing roles.
   await signIn(outsider, otherEmail);
-  await expect(outsider.getByRole('table')).toBeVisible();
+  await outsider.getByLabel('Search', { exact: true }).fill(otherEmail);
+  await expect(outsider.getByText('1 user', { exact: true })).toBeVisible();
+  await outsider.goto(page.url());
+  await expect(outsider.getByRole('heading', { name: 'Meera' })).toBeVisible();
   await expect(outsider.getByRole('button', { name: /Change roles/ })).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Status' }).click();
+  await openSection(page, 'System status');
   await expect(page.getByText('Working', { exact: true })).toHaveCount(4);
   await visitor.close();
 });

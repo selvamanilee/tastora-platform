@@ -2,107 +2,82 @@
 
 import { useRefunds } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
-import { REFUND_STATUSES, type RefundStatus } from '@tastora/types';
-import { ButtonLink, Pager, QueryView, SelectField } from '@tastora/ui';
-import { useState } from 'react';
+import { type AdminRefund, REFUND_STATUSES, type RefundStatus } from '@tastora/types';
+import { ButtonLink } from '@tastora/ui';
+import { useSearchParams } from 'next/navigation';
+import { type Column, DataTable, Detail, Filters, FilterSelect, SearchField } from './data-table';
 import { formatDate } from './format';
 import { REASON_LABEL, REFUND_LABEL, RefundTag } from './payment-labels';
+import { pick, useTable } from './use-table';
 
-const PAGE_SIZE = 20;
+const COLUMNS: Column<AdminRefund>[] = [
+  {
+    heading: 'Payment',
+    cell: ({ paymentId, restaurantName, createdAt }) => (
+      <>
+        <ButtonLink
+          variant="link"
+          href={`/payments/${paymentId}`}
+          className="min-h-0 justify-start text-left"
+        >
+          {restaurantName}
+        </ButtonLink>
+        <Detail>{formatDate(createdAt)}</Detail>
+      </>
+    ),
+  },
+  {
+    heading: 'Why',
+    cell: ({ note, reason, requestedBy }) => (
+      <>
+        {note || REASON_LABEL[reason]}
+        {requestedBy && <Detail>{requestedBy}</Detail>}
+      </>
+    ),
+  },
+  {
+    heading: 'Status',
+    cell: ({ status, failureReason }) => (
+      <>
+        <RefundTag status={status} />
+        {failureReason && <span className="mt-1 block">{failureReason}</span>}
+      </>
+    ),
+  },
+  { heading: 'Amount', isNumber: true, cell: ({ amountPaise }) => formatPaise(amountPaise) },
+];
 
 export function RefundTable() {
-  const [status, setStatus] = useState<RefundStatus | ''>('');
-  const [page, setPage] = useState(1);
-  const query = useRefunds({ status: status || undefined, page, pageSize: PAGE_SIZE });
+  const status = pick(REFUND_STATUSES, useSearchParams().get('status')) ?? '';
+  return <Table key={status} status={status} />;
+}
 
+function Table({ status }: { status: RefundStatus | '' }) {
+  const table = useTable({ status });
   return (
     <>
       <p className="mb-6 max-w-2xl">
         To refund a payment, open it from Payments. A refund that failed can be sent again from
         there.
       </p>
-      <SelectField
-        label="Status"
-        className="w-52"
-        value={status}
-        onChange={(event) => {
-          setStatus(event.target.value as RefundStatus | '');
-          setPage(1);
-        }}
-      >
-        <option value="">All</option>
-        {REFUND_STATUSES.map((value) => (
-          <option key={value} value={value}>
-            {REFUND_LABEL[value]}
-          </option>
-        ))}
-      </SelectField>
-      <div className="mt-8">
-        <QueryView query={query} loadingLabel="Loading refunds">
-          {(data) =>
-            data.items.length === 0 ? (
-              <p>{status ? 'No refunds with this status.' : 'No refunds yet.'}</p>
-            ) : (
-              <>
-                <div className="relative overflow-x-auto" aria-busy={query.isFetching}>
-                  <table className="w-full min-w-[46rem] border-collapse text-left">
-                    <thead>
-                      <tr className="border-b-2 border-foreground">
-                        <th className="py-2 pr-6">Payment</th>
-                        <th className="py-2 pr-6">Why</th>
-                        <th className="py-2 pr-6">Status</th>
-                        <th className="py-2 text-right">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.items.map((refund) => (
-                        <tr key={refund.id} className="border-b border-border align-top">
-                          <td className="py-3 pr-6">
-                            <ButtonLink
-                              variant="link"
-                              href={`/payments/${refund.paymentId}`}
-                              className="min-h-0 justify-start text-left"
-                            >
-                              {refund.restaurantName}
-                            </ButtonLink>
-                            <span className="block text-muted-foreground">
-                              {formatDate(refund.createdAt)}
-                            </span>
-                          </td>
-                          <td className="py-3 pr-6">
-                            {refund.note || REASON_LABEL[refund.reason]}
-                            {refund.requestedBy && (
-                              <span className="block text-muted-foreground">
-                                {refund.requestedBy}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 pr-6">
-                            <RefundTag status={refund.status} />
-                            {refund.failureReason && (
-                              <span className="mt-1 block">{refund.failureReason}</span>
-                            )}
-                          </td>
-                          <td className="py-3 text-right tabular-nums">
-                            {formatPaise(refund.amountPaise)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <Pager
-                  total={data.total}
-                  page={page}
-                  pageSize={PAGE_SIZE}
-                  noun="refund"
-                  onPage={setPage}
-                />
-              </>
-            )
-          }
-        </QueryView>
-      </div>
+      <Filters>
+        <FilterSelect
+          label="Status"
+          options={REFUND_LABEL}
+          value={table.filters.status}
+          onChange={(value) => table.setFilter('status', value)}
+        />
+        <SearchField hint="Order number, customer or restaurant" {...table} />
+      </Filters>
+      <DataTable
+        query={useRefunds(table.query)}
+        getKey={({ id }) => id}
+        columns={COLUMNS}
+        noun="refund"
+        empty={table.isNarrowed ? 'No refunds match.' : 'No refunds yet.'}
+        page={table.page}
+        onPage={table.setPage}
+      />
     </>
   );
 }

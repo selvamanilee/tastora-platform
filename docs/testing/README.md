@@ -25,6 +25,8 @@ Arabian Sea, so that they do not see each other's.
 Checkout tests use Androth, an island with a PIN code of its own, because an address needs a real one.
 The delivery test uses Agathi on desktop and Chetlat on mobile, so that partners are not offered each
 other's orders. Do not run the same project twice at once.
+The settlement test writes a delivered order from two days ago to the database, because today's cannot be
+settled yet. The permissions test changes the finance role for a moment and puts it back.
 The administrator's test saves the charges unchanged, since every test shares them.
 
 Payment tests use `@tastora/fake-razorpay`, which speaks as much of Razorpay's API as Tastora uses: signed

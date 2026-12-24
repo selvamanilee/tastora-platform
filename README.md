@@ -2,12 +2,14 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 8 of 12 (delivery).** Customers find restaurants that deliver to them, fill a cart, use
+**Status: Phase 9 of 12 (admin dashboard).** Customers find restaurants that deliver to them, fill a cart, use
 coupons, and pay online through Razorpay or in cash on delivery. Owners manage their restaurant and
 menu; administrators approve restaurants, make coupons, set fees and tax rates, refund payments and
 compare each day with Razorpay's records. Restaurants accept orders and cook them from a kitchen board,
 and customers follow, cancel and repeat their orders. Delivery partners apply, go online, and take orders
-near them to the door, where the customer's code proves the handover.
+near them to the door, where the customer's code proves the handover. Staff search and step into orders,
+answer questions, settle with restaurants and delivery partners, and read reports, each role within the
+permissions an administrator gives it.
 
 | App                   | Port | What it is                      |
 | --------------------- | ---- | ------------------------------- |
@@ -44,7 +46,8 @@ Register in the customer app, then:
 pnpm --filter api admin:grant you@example.com
 ```
 
-Sign in at <http://localhost:3004>. Phone sign-in works locally too: codes appear in the API's log.
+Sign in at <http://localhost:3004>. There, Users gives colleagues a staff role, and Permissions decides
+what each role can do. Phone sign-in works locally too: codes appear in the API's log.
 
 ### Deliver locally
 

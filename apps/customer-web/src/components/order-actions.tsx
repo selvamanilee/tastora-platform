@@ -3,7 +3,7 @@
 import { ApiError } from '@tastora/api-client';
 import { useAction, useApi, useCartChange, useOrderChanged } from '@tastora/api-client/react';
 import type { Order } from '@tastora/types';
-import { Button, ButtonLink, Dialog, ProblemNotice } from '@tastora/ui';
+import { Button, ButtonLink, Dialog, helpWithOrder, ProblemNotice } from '@tastora/ui';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -18,6 +18,9 @@ export function OrderActions({ order }: { order: Order }) {
           Cancel this order
         </Button>
       )}
+      <ButtonLink variant="link" href={helpWithOrder(order)}>
+        Get help with this order
+      </ButtonLink>
       {cancelling && (
         <Dialog title="Cancel this order?" onClose={() => setCancelling(false)}>
           {(close) => <CancelQuestion order={order} onDone={close} />}

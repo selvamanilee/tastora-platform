@@ -1,8 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type { CreateCouponInput } from '@tastora/schemas';
-import type { Coupon } from '@tastora/types';
+import type { CouponListQuery, CreateCouponInput } from '@tastora/schemas';
+import type { Coupon, Page } from '@tastora/types';
 import { ApiException } from '../common/api-exception';
 import { recordAudit } from '../common/audit';
+import { containing } from '../common/search';
 import { isUniqueViolation } from '../database/errors';
 import { PrismaService } from '../database/prisma.service';
 import type { Coupon as CouponRow, Prisma } from '../generated/prisma/client';
@@ -28,12 +29,23 @@ export class CouponsService {
   }
 
   /** The latest first. */
-  async list(): Promise<Coupon[]> {
-    const rows = await this.prisma.coupon.findMany({
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-      include: { _count: { select: { redemptions: { where: { order: counted } } } } },
-    });
-    return rows.map((row) => toCoupon(row, row._count.redemptions));
+  async list({ search, isActive, page, pageSize }: CouponListQuery): Promise<Page<Coupon>> {
+    const where: Prisma.CouponWhereInput = {
+      ...(isActive && { isActive: isActive === 'true' }),
+      ...(search && { code: containing(search) }),
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.coupon.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        include: { _count: { select: { redemptions: { where: { order: counted } } } } },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.coupon.count({ where }),
+    ]);
+    const items = rows.map((row) => toCoupon(row, row._count.redemptions));
+    return { items, page, pageSize, total };
   }
 
   async create(actorId: string, input: CreateCouponInput): Promise<Coupon> {

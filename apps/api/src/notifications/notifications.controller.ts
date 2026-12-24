@@ -10,7 +10,7 @@ import { ApiContract, ValidBody } from '../common/zod';
 import { NotificationsService } from './notifications.service';
 
 /** A session's permissions depend on its app, so news for an owner's own orders stays apart. */
-const audienceOf = ({ user }: Principal) =>
+export const audienceOf = ({ user }: Principal) =>
   user.permissions.includes('restaurant:manage')
     ? 'partner'
     : user.permissions.includes('delivery:work')

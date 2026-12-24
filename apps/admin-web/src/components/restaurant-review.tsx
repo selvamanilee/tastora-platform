@@ -3,7 +3,9 @@
 import { useAdminRestaurant, useApi, useAuth, useInvalidate } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
 import type { AdminRestaurant, Branch, DocumentType } from '@tastora/types';
-import { FoodMark, Photo, QueryView } from '@tastora/ui';
+import { Button, ButtonLink, FoodMark, Photo, QueryView, useCan } from '@tastora/ui';
+import { useState } from 'react';
+import { AdjustmentDialog } from './adjustment-dialog';
 import { formatDate, formatMinutes } from './format';
 import { RestaurantStatusTag } from './restaurant-status';
 import { Decision, DocumentRow, Fact, ReviewSection as Section } from './review-parts';
@@ -28,10 +30,13 @@ function Review({ restaurant }: { restaurant: AdminRestaurant }) {
   const auth = useAuth();
   const canReview =
     auth.status === 'signed-in' && auth.user.permissions.includes('restaurants:review');
+  const can = useCan();
+  const [adjusting, setAdjusting] = useState(false);
   const { owner, branches, menu } = restaurant;
   const { client } = useApi();
   const invalidate = useInvalidate();
   const refresh = () => invalidate('admin-restaurants');
+  const ownerText = [owner.name, owner.email, owner.phone].filter(Boolean).join(', ');
   /** Does it to this restaurant, then shows what became of it. */
   const then =
     <T extends unknown[]>(act: (id: string, ...rest: T) => Promise<unknown>) =>
@@ -65,11 +70,31 @@ function Review({ restaurant }: { restaurant: AdminRestaurant }) {
           }}
         />
       )}
+      {can('settlements:manage') && (
+        <div className="mt-4">
+          <Button variant="link" onClick={() => setAdjusting(true)}>
+            Adjust what it earns
+          </Button>
+          {adjusting && (
+            <AdjustmentDialog restaurant={restaurant} onClose={() => setAdjusting(false)} />
+          )}
+        </div>
+      )}
 
       <Section title="Details">
         <dl className="grid max-w-3xl gap-x-10 gap-y-4 sm:grid-cols-2">
           <Fact label="Owner">
-            {[owner.name, owner.email, owner.phone].filter(Boolean).join(', ')}
+            {can('users:read') ? (
+              <ButtonLink
+                variant="link"
+                href={`/users/${owner.id}`}
+                className="min-h-0 text-left break-words"
+              >
+                {ownerText}
+              </ButtonLink>
+            ) : (
+              ownerText
+            )}
           </Fact>
           <Fact label="Sent for approval">
             {restaurant.submittedAt ? formatDate(restaurant.submittedAt) : 'Not yet'}

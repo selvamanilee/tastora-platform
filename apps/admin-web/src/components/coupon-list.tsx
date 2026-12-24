@@ -1,11 +1,13 @@
 'use client';
 
-import { useAction, useApi, useCoupons, useInvalidate } from '@tastora/api-client/react';
+import { useCoupons } from '@tastora/api-client/admin';
+import { useAction, useApi, useInvalidate } from '@tastora/api-client/react';
 import { createCouponSchema, formatPaise, parseRupees } from '@tastora/schemas';
 import type { Coupon, CouponKind } from '@tastora/types';
 import {
   Button,
   Dialog,
+  Pager,
   ProblemNotice,
   QueryView,
   SelectField,
@@ -14,12 +16,15 @@ import {
   useForm,
 } from '@tastora/ui';
 import { useState } from 'react';
+import { Filters, FilterSelect, SearchField } from './data-table';
 import { formatDate, toNumber } from './format';
+import { PAGE_SIZE, useTable } from './use-table';
 
 export function CouponList() {
   const { client } = useApi();
   const invalidate = useInvalidate();
-  const query = useCoupons();
+  const table = useTable({ isActive: '' as 'true' | 'false' | '' });
+  const query = useCoupons(table.query);
   const { run, pending, error } = useAction();
   const [adding, setAdding] = useState(false);
 
@@ -35,36 +40,56 @@ export function CouponList() {
           <ProblemNotice message={error} />
         </div>
       )}
+      <div className="mt-8">
+        <Filters>
+          <SearchField hint="Code" {...table} />
+          <FilterSelect
+            label="Show"
+            options={{ true: 'On', false: 'Off' }}
+            value={table.filters.isActive}
+            onChange={(value) => table.setFilter('isActive', value)}
+          />
+        </Filters>
+      </div>
       <div className="mt-6">
         <QueryView query={query} loadingLabel="Loading coupons">
-          {(coupons) =>
-            coupons.length === 0 ? (
-              <p>No coupons yet.</p>
+          {({ items, total }) =>
+            items.length === 0 ? (
+              <p>{table.isNarrowed ? 'No coupons match.' : 'No coupons yet.'}</p>
             ) : (
-              <ul className="divide-y divide-border border-y border-border">
-                {coupons.map((coupon) => (
-                  <li key={coupon.id} className="flex items-start justify-between gap-6 py-4">
-                    <div className="min-w-0">
-                      <p className="text-lg font-bold break-all">{coupon.code}</p>
-                      <p>{describeDiscount(coupon)}</p>
-                      <p className="text-muted-foreground">{describeDates(coupon)}</p>
-                      <p className="text-muted-foreground">{describeUse(coupon)}</p>
-                    </div>
-                    <Switch
-                      checked={coupon.isActive}
-                      label={`Accept ${coupon.code}`}
-                      text={coupon.isActive ? 'On' : 'Off'}
-                      disabled={pending}
-                      onChange={(isActive) =>
-                        run(async () => {
-                          await client.switchCoupon(coupon.id, isActive);
-                          await invalidate('admin-coupons');
-                        })
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="divide-y divide-border border-y border-border">
+                  {items.map((coupon) => (
+                    <li key={coupon.id} className="flex items-start justify-between gap-6 py-4">
+                      <div className="min-w-0">
+                        <p className="text-lg font-bold break-all">{coupon.code}</p>
+                        <p>{describeDiscount(coupon)}</p>
+                        <p className="text-muted-foreground">{describeDates(coupon)}</p>
+                        <p className="text-muted-foreground">{describeUse(coupon)}</p>
+                      </div>
+                      <Switch
+                        checked={coupon.isActive}
+                        label={`Accept ${coupon.code}`}
+                        text={coupon.isActive ? 'On' : 'Off'}
+                        disabled={pending}
+                        onChange={(isActive) =>
+                          run(async () => {
+                            await client.switchCoupon(coupon.id, isActive);
+                            await invalidate('admin-coupons');
+                          })
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <Pager
+                  total={total}
+                  page={table.page}
+                  pageSize={PAGE_SIZE}
+                  noun="coupon"
+                  onPage={table.setPage}
+                />
+              </>
             )
           }
         </QueryView>

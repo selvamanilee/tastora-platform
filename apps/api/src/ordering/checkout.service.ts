@@ -8,6 +8,7 @@ import { notFound } from '../restaurants/restaurant-access.service';
 import { type CartRow, priceCart, type PricedCart } from './cart-view';
 import { CartService } from './cart.service';
 import { ChargesService } from './charges.service';
+import { CommissionService } from './commission.service';
 import { couponDiscount, couponProblem } from './coupon-rules';
 import { CouponsService } from './coupons.service';
 import { OrderStatusService } from './order-status.service';
@@ -29,6 +30,7 @@ export class CheckoutService {
     private readonly charges: ChargesService,
     private readonly views: OrderViewsService,
     private readonly status: OrderStatusService,
+    private readonly commission: CommissionService,
   ) {}
 
   async quote(userId: string, addressId: string): Promise<Quote> {
@@ -101,6 +103,7 @@ export class CheckoutService {
           foodTaxBasisPoints: charges.foodTaxBasisPoints,
           serviceTaxBasisPoints: charges.serviceTaxBasisPoints,
           couponCode: usedCoupon,
+          commissionBasisPoints: await this.commission.rateFor(tx, cart.restaurant.id),
           ...(usedCoupon &&
             cartRow.couponId && { redemption: { create: { couponId: cartRow.couponId } } }),
           items: {

@@ -98,7 +98,39 @@ export interface Earnings {
   today: Earned;
   thisWeek: Earned;
   allTime: Earned;
+  account: PartnerAccount;
 }
+
+export const TRANSFER_KINDS = ['paid_out', 'cash_in'] as const;
+export type TransferKind = (typeof TRANSFER_KINDS)[number];
+/** `paid_out` went from Tastora to the partner. `cash_in` is cash the partner handed over. */
+export interface PartnerTransfer {
+  id: string;
+  kind: TransferKind;
+  amountPaise: number;
+  reference: string;
+  createdAt: string;
+}
+export interface PartnerAccount {
+  /** What Tastora owes the partner. Below zero when the partner holds more cash than they earned. */
+  balancePaise: number;
+  /** The latest first. Older ones are left out. */
+  transfers: PartnerTransfer[];
+}
+
+/** The life of one offer of an order to one partner. */
+export const DELIVERY_STATUSES = [
+  'offered',
+  'accepted',
+  'picked_up',
+  'delivered',
+  'undelivered',
+  'declined',
+  'expired',
+  'released',
+  'cancelled',
+] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 /** Where a customer's order is. */
 export interface Tracking {
@@ -145,4 +177,5 @@ export interface AdminDeliveryPartner extends OwnDeliveryPartner {
   person: { id: string; name: string | null; email: string | null; phone: string | null };
   submittedAt: string | null;
   earned: Earned;
+  account: PartnerAccount;
 }

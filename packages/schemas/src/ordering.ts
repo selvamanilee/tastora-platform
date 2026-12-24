@@ -18,7 +18,7 @@ import {
   type Quote,
 } from '@tastora/types';
 import { z } from 'zod';
-import { nullableText, optionalText, text } from './fields';
+import { nullableText, optionalText, pageFields, pageOf, searchField, text } from './fields';
 import { onlineCheckoutSchema, orderPaymentSchema } from './payments';
 import { branchSchema } from './restaurant';
 
@@ -129,6 +129,11 @@ export const createCouponSchema = z
     }
     if (endsAt && new Date(endsAt) <= new Date(startsAt)) issue('endsAt', 'End after the start.');
   });
+export const couponListQuerySchema = z.strictObject({
+  search: searchField,
+  isActive: z.enum(['true', 'false']).optional(),
+  ...pageFields,
+});
 export const updateCouponSchema = z.strictObject({ isActive: z.boolean() });
 
 export type AddCartItemInput = z.output<typeof addCartItemSchema>;
@@ -139,6 +144,7 @@ export type QuoteInput = z.output<typeof quoteSchema>;
 export type CheckoutInput = z.output<typeof checkoutSchema>;
 export type ChargesInput = z.output<typeof chargesSchema>;
 export type CreateCouponInput = z.output<typeof createCouponSchema>;
+export type CouponListQuery = z.output<typeof couponListQuerySchema>;
 export type UpdateCouponInput = z.output<typeof updateCouponSchema>;
 
 // --- Responses ---
@@ -194,7 +200,7 @@ export const addressResponseSchema = z.object({
 }) satisfies z.ZodType<Address>;
 export const addressListSchema = z.array(addressResponseSchema);
 
-const billSchema = z.object({
+export const billSchema = z.object({
   subtotalPaise: z.number(),
   discountPaise: z.number(),
   packagingFeePaise: z.number(),
@@ -261,4 +267,4 @@ export const couponSchema = z.object({
   isActive: z.boolean(),
   usedCount: z.number(),
 }) satisfies z.ZodType<Coupon>;
-export const couponListSchema = z.array(couponSchema);
+export const couponPageSchema = pageOf(couponSchema);

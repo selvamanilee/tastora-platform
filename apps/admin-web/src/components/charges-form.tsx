@@ -5,7 +5,7 @@ import { chargesSchema, parseRupees, toRupeeText } from '@tastora/schemas';
 import type { Charges } from '@tastora/types';
 import { Button, ProblemNotice, QueryView, TextField, useForm } from '@tastora/ui';
 import { useState } from 'react';
-import { toNumber } from './format';
+import { toBasisPoints, toNumber } from './format';
 
 export function ChargesForm() {
   return (
@@ -14,12 +14,6 @@ export function ChargesForm() {
     </QueryView>
   );
 }
-
-/** 5.25 (%) is 525 basis points. More than two decimals stays a fraction, which is refused. */
-const toBasisPoints = (text: string) => {
-  const percent = toNumber(text);
-  return percent === null ? null : Number((percent * 100).toFixed(4));
-};
 
 function Fields({ charges }: { charges: Charges }) {
   const { client } = useApi();

@@ -113,6 +113,7 @@ async function hadOrder(
     deliveryFeePaise: 0,
     platformFeePaise: 0,
     foodTaxPaise: 0,
+    commissionBasisPoints: 2000,
     serviceTaxPaise: 0,
     totalPaise: 10_000,
   };
@@ -485,7 +486,7 @@ describe('reviews', () => {
     const asha = await customer('asha@example.com');
     await hadOrder(asha.id, place);
     const path = `/restaurants/${id}/my-review`;
-    const nothing = { review: null, canReview: true };
+    const nothing = { review: null, canReview: true, hiddenReason: null };
     expect((await asha.send('get', path).expect(200)).body).toEqual(nothing);
     await asha.send('put', path, REVIEW).expect(200);
     await asha.send('put', path, { rating: 2, comment: 'Cold today.' }).expect(200);
@@ -510,7 +511,8 @@ describe('reviews', () => {
     const ravi = await customer('ravi@example.com', 'Ravi');
     await hadOrder(ravi.id, other);
     await hadOrder(ravi.id, place, 'cancelled');
-    expect((await ravi.send('get', path)).body).toEqual({ review: null, canReview: false });
+    const answer = { review: null, canReview: false, hiddenReason: null };
+    expect((await ravi.send('get', path)).body).toEqual(answer);
     const { body } = await ravi.send('put', path, REVIEW).expect(403);
     expect(body.error.code).toBe('ORDER_REQUIRED');
   });

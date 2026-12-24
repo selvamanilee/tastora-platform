@@ -11,15 +11,21 @@ const ALLOWED = [
   'placed rejected restaurant',
   'placed rejected system',
   'placed cancelled customer',
+  'placed cancelled staff',
   'accepted preparing restaurant',
   'accepted cancelled customer',
+  'accepted cancelled staff',
   'accepted cancelled restaurant',
   'preparing ready restaurant',
   'preparing cancelled restaurant',
+  'preparing cancelled staff',
   'ready picked_up rider',
   'ready cancelled restaurant',
+  'ready cancelled staff',
   'picked_up delivered rider',
+  'picked_up delivered staff',
   'picked_up undelivered rider',
+  'picked_up undelivered staff',
 ];
 
 describe('canMove', () => {

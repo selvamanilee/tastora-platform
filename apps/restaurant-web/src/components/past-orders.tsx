@@ -3,7 +3,7 @@
 import { useRestaurantOrders } from '@tastora/api-client/react';
 import { formatOrderNumber, formatPaise } from '@tastora/schemas';
 import type { RestaurantOrder } from '@tastora/types';
-import { Pager, QueryView } from '@tastora/ui';
+import { ButtonLink, helpWithOrder, Pager, QueryView } from '@tastora/ui';
 import { useState } from 'react';
 import { describeReason, formatDateTime, KitchenStatusTag, OrdersNav } from './order-parts';
 
@@ -44,7 +44,8 @@ function Row({ order }: { order: RestaurantOrder }) {
   const last = timeline.at(-1);
   const why = last?.reason
     ? describeReason(last.reason)
-    : status === 'cancelled' && last?.actor === 'customer' && 'The customer cancelled';
+    : status === 'cancelled' &&
+      (last?.actor === 'staff' ? 'Tastora support cancelled it' : 'The customer cancelled');
   return (
     <li className="flex items-start justify-between gap-6 py-4">
       <div className="min-w-0">
@@ -60,6 +61,9 @@ function Row({ order }: { order: RestaurantOrder }) {
         <p className="text-muted-foreground">
           {branchName}, {formatDateTime(placedAt)}
         </p>
+        <ButtonLink variant="link" href={helpWithOrder(order)} className="min-h-0">
+          Get help<span className="sr-only"> with order {formatOrderNumber(number)}</span>
+        </ButtonLink>
       </div>
       <p className="text-right font-semibold tabular-nums">
         {formatPaise(foodPaise)}

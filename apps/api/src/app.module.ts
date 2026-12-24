@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminUsersModule } from './admin-users/admin-users.module';
 import { AccessGuard } from './auth/access.guard';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CacheModule } from './cache/cache.module';
 import { ApiExceptionFilter } from './common/api-exception.filter';
@@ -19,7 +20,10 @@ import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RestaurantsModule } from './restaurants/restaurants.module';
+import { ReportsModule } from './reports/reports.module';
+import { SettlementsModule } from './settlements/settlements.module';
 import { StorageModule } from './storage/storage.module';
+import { SupportModule } from './support/support.module';
 import { TrackingModule } from './tracking/tracking.module';
 
 @Module({
@@ -31,6 +35,7 @@ import { TrackingModule } from './tracking/tracking.module';
     CacheModule,
     AuthModule,
     AdminUsersModule,
+    AuditModule,
     HealthModule,
     CuisinesModule,
     StorageModule,
@@ -41,6 +46,9 @@ import { TrackingModule } from './tracking/tracking.module';
     OrdersModule,
     NotificationsModule,
     DeliveryModule,
+    SettlementsModule,
+    SupportModule,
+    ReportsModule,
     TrackingModule,
     RealtimeModule,
   ],

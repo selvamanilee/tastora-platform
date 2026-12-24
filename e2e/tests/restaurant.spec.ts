@@ -5,6 +5,7 @@ import {
   expectNoSidewaysScroll,
   PARTNER,
   register,
+  openSection,
   signInAsAdmin,
   uniqueEmail,
 } from './support';
@@ -32,9 +33,6 @@ async function registerRestaurant(page: Page, name: string) {
   await page.getByRole('button', { name: 'Register restaurant' }).click();
   await expect(page.getByRole('heading', { name: '4 steps left' })).toBeVisible();
 }
-
-const openSection = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
 
 test('a restaurant goes from registration to approval', async ({ page, browser, request }) => {
   test.setTimeout(60_000);

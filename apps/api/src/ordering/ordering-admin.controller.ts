@@ -3,18 +3,29 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type ChargesInput,
   chargesSchema,
-  couponListSchema,
+  type CommissionSettingsInput,
+  commissionSettingsSchema,
+  type CouponListQuery,
+  couponListQuerySchema,
+  couponPageSchema,
   couponSchema,
   type CreateCouponInput,
   createCouponSchema,
   type PaymentSettingsInput,
   paymentSettingsSchema,
   type UpdateCouponInput,
+  type RestaurantRateInput,
+  restaurantRateInputSchema,
+  type RestaurantRateListQuery,
+  restaurantRateListQuerySchema,
+  restaurantRatePageSchema,
+  restaurantRateSchema,
   updateCouponSchema,
 } from '@tastora/schemas';
 import { Auth, type Principal, RequirePermission } from '../auth/access.decorators';
-import { ApiContract, ValidBody } from '../common/zod';
+import { ApiContract, ValidBody, ValidQuery } from '../common/zod';
 import { ChargesService } from './charges.service';
+import { CommissionService } from './commission.service';
 import { CouponsService } from './coupons.service';
 import { PaymentMethodsService } from './payment-methods.service';
 
@@ -26,14 +37,15 @@ export class OrderingAdminController {
     private readonly coupons: CouponsService,
     private readonly charges: ChargesService,
     private readonly methods: PaymentMethodsService,
+    private readonly commission: CommissionService,
   ) {}
 
   @Get('coupons')
   @RequirePermission('coupons:manage')
-  @ApiOperation({ summary: 'Every coupon, the latest first' })
-  @ApiContract({ response: couponListSchema })
-  listCoupons() {
-    return this.coupons.list();
+  @ApiOperation({ summary: 'Coupons, the latest first' })
+  @ApiContract({ query: couponListQuerySchema, response: couponPageSchema })
+  listCoupons(@ValidQuery(couponListQuerySchema) query: CouponListQuery) {
+    return this.coupons.list(query);
   }
 
   @Post('coupons')
@@ -92,5 +104,44 @@ export class OrderingAdminController {
     @ValidBody(paymentSettingsSchema) input: PaymentSettingsInput,
   ) {
     return this.methods.updateSettings(user.id, input);
+  }
+
+  @Get('commission-settings')
+  @RequirePermission('charges:manage')
+  @ApiOperation({ summary: 'The usual commission rate' })
+  @ApiContract({ response: commissionSettingsSchema })
+  getCommission() {
+    return this.commission.getSettings();
+  }
+
+  @Put('commission-settings')
+  @RequirePermission('charges:manage')
+  @ApiOperation({ summary: 'Change the usual commission rate for new orders' })
+  @ApiContract({ body: commissionSettingsSchema, response: commissionSettingsSchema })
+  updateCommission(
+    @Auth() { user }: Principal,
+    @ValidBody(commissionSettingsSchema) input: CommissionSettingsInput,
+  ) {
+    return this.commission.updateSettings(user.id, input);
+  }
+
+  @Get('commission-rates')
+  @RequirePermission('charges:manage')
+  @ApiOperation({ summary: 'Restaurants, and the rate of those that have their own' })
+  @ApiContract({ query: restaurantRateListQuerySchema, response: restaurantRatePageSchema })
+  listRates(@ValidQuery(restaurantRateListQuerySchema) query: RestaurantRateListQuery) {
+    return this.commission.listRates(query);
+  }
+
+  @Put('restaurants/:id/commission')
+  @RequirePermission('charges:manage')
+  @ApiOperation({ summary: 'Give a restaurant its own rate for new orders, or the usual one' })
+  @ApiContract({ body: restaurantRateInputSchema, response: restaurantRateSchema })
+  setRate(
+    @Auth() { user }: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidBody(restaurantRateInputSchema) { basisPoints }: RestaurantRateInput,
+  ) {
+    return this.commission.setRate(user.id, id, basisPoints);
   }
 }

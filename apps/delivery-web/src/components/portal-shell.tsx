@@ -10,6 +10,7 @@ const LINKS = [
   { href: '/', label: 'Work' },
   { href: '/earnings', label: 'Earnings' },
   { href: '/details', label: 'Details' },
+  { href: '/support', label: 'Help' },
 ].map((link) => ({ ...link, permission: 'delivery:work' as const }));
 
 /** The frame around every page for a signed-in person. Being online works on all of them. */

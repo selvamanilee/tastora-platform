@@ -6,6 +6,7 @@ import {
   CUSTOMER,
   expectNoSidewaysScroll,
   grantAdmin,
+  openSection,
   PASSWORD,
   readCode,
   register,
@@ -250,7 +251,7 @@ test('an administrator makes a coupon and sets the charges', async ({ page }) =>
   await expect(row.getByRole('switch')).not.toBeChecked();
   await expectNoSidewaysScroll(page);
 
-  await page.getByRole('link', { name: 'Charges' }).click();
+  await openSection(page, 'Charges');
   const fee = page.getByLabel('Platform fee', { exact: true });
   const current = await fee.inputValue();
   await fee.fill('lots');

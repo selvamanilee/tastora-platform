@@ -1,14 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { formatPaise } from '@tastora/schemas';
 import type { PaymentSettings } from '@tastora/types';
-import { recordAudit } from '../common/audit';
+import { recordAudit, SETTINGS_ID } from '../common/audit';
 import { ENV, type Env } from '../config/config.module';
 import { PrismaService } from '../database/prisma.service';
 import type { PaymentSettings as SettingsRow, Prisma } from '../generated/prisma/client';
 import { STOPPED_STATUSES } from './order-moves';
 
-/** The settings are one row, whose id is a number. The audit log needs a UUID. */
-const AUDIT_ID = '00000000-0000-0000-0000-000000000001';
 const ONLY_ROW = { id: 1 };
 /** Razorpay's smallest payment. */
 const MIN_ONLINE_PAISE = 100;
@@ -66,7 +64,7 @@ export class PaymentMethodsService {
         actorId,
         action: 'payment_settings.updated',
         entityType: 'payment_settings',
-        entityId: AUDIT_ID,
+        entityId: SETTINGS_ID,
         details: { before: { ...before }, after: { ...after } },
       });
       return after;

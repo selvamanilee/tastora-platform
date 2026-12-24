@@ -1,10 +1,11 @@
-import { SystemStatus } from '@tastora/ui';
+import { STAFF_PERMISSIONS } from '@tastora/types';
+import { RequireAuth } from '@tastora/ui';
+import { Overview } from '@/components/overview';
 
-export default function StatusPage() {
+export default function OverviewPage() {
   return (
-    <>
-      <h1 className="display-type mb-10 text-4xl">Is Tastora working?</h1>
-      <SystemStatus />
-    </>
+    <RequireAuth permission={STAFF_PERMISSIONS}>
+      <Overview />
+    </RequireAuth>
   );
 }

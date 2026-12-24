@@ -12,9 +12,11 @@ export function PageTitle({ children, action }: { children: ReactNode; action?: 
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <ButtonLink variant="link" href={href} className="-mt-4 mb-2">
-      {children}
-    </ButtonLink>
+    <div className="-mt-4 mb-2">
+      <ButtonLink variant="link" href={href}>
+        {children}
+      </ButtonLink>
+    </div>
   );
 }
 

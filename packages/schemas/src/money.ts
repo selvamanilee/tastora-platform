@@ -8,11 +8,12 @@ export function parseRupees(text: string): number | undefined {
 
 const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 
-/** ₹1,250 or ₹99.50. */
+/** ₹1,250, ₹99.50 or −₹20. */
 export function formatPaise(paise: number): string {
-  const rupees = whole.format(Math.floor(paise / 100));
-  const rest = paise % 100;
-  return `₹${rupees}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
+  const amount = Math.abs(paise);
+  const rupees = whole.format(Math.floor(amount / 100));
+  const rest = amount % 100;
+  return `${paise < 0 ? '−' : ''}₹${rupees}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
 }
 
 /** The same amount as someone would type it: no symbol, no separators. */

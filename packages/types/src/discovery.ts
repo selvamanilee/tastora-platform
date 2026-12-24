@@ -88,6 +88,8 @@ export interface Review {
 
 export interface OwnReview {
   review: Review | null;
+  /** Why staff took it off the restaurant's page. Null while it is public. */
+  hiddenReason: string | null;
   /** Needs an order from there that was delivered. */
   canReview: boolean;
 }

@@ -9,3 +9,5 @@ export * from './payments';
 export * from './orders';
 export * from './delivery';
 export * from './distance';
+export * from './admin';
+export * from './support';

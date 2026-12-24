@@ -16,7 +16,8 @@ export function RequireAuth({
   permission,
   children,
 }: {
-  permission?: Permission;
+  /** One, or a list of which any will do. */
+  permission?: Permission | readonly Permission[];
   children: ReactNode;
 }) {
   const auth = useAuth();
@@ -44,7 +45,9 @@ export function RequireAuth({
       </div>
     );
   }
-  if (permission && !auth.user.permissions.includes(permission)) {
+  const allowed =
+    permission === undefined || typeof permission === 'string' ? [permission] : permission;
+  if (!allowed.some((p) => !p || auth.user.permissions.includes(p))) {
     return (
       <ProblemNotice message="Your account doesn’t have access to this page.">
         <p>Ask an administrator if you need it for your work.</p>

@@ -325,7 +325,7 @@ describe('orders that are not paid', () => {
     expect((await asha.read()).status).toBe('payment_failed');
     expect(errorCode(await asha.pay('razorpay').expect(409))).toBe('ORDER_LAPSED');
     const { send } = await t.staff('admin');
-    expect((await send('get', '/admin/coupons').expect(200)).body[0].usedCount).toBe(0);
+    expect((await send('get', '/admin/coupons').expect(200)).body.items[0].usedCount).toBe(0);
   });
 
   it('are placed after all when the webhook was lost but the money came', async () => {

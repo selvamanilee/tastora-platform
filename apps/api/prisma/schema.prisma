@@ -41,6 +41,8 @@ enum RoleName {
   restaurant_staff
   delivery_partner
   support_agent
+  operations_manager
+  finance_manager
   admin
 
   @@map("role_name")
@@ -64,6 +66,8 @@ model User {
   phone        String?    @unique
   passwordHash String?    @map("password_hash")
   status       UserStatus @default(active)
+  /// Why staff suspended the account. For staff only.
+  statusReason String?    @map("status_reason")
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -81,6 +85,13 @@ model User {
   orderChanges       OrderStatusChange[]
   notifications      Notification[]
   deliveryPartner    DeliveryPartner?
+  tickets            SupportTicket[]        @relation("requester")
+  assignedTickets    SupportTicket[]        @relation("assignee")
+  supportMessages    SupportMessage[]
+  adjustments        RestaurantAdjustment[]
+  settlementsMade    Settlement[]           @relation("maker")
+  settlementsClosed  Settlement[]           @relation("closer")
+  partnerTransfers   PartnerTransfer[]
 
   @@index([createdAt])
   @@map("users")
@@ -92,9 +103,22 @@ model Role {
   name        RoleName @unique
   description String
 
-  users UserRole[]
+  users       UserRole[]
+  permissions RolePermission[]
 
   @@map("roles")
+}
+
+/// What each staff role may do. Administrators may do everything, and roles outside the admin app
+/// have fixed rights, so neither has rows here.
+model RolePermission {
+  roleId     String @map("role_id") @db.Uuid
+  permission String
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permission])
+  @@map("role_permissions")
 }
 
 model UserRole {
@@ -157,6 +181,7 @@ model AuditLog {
   actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([entityType, entityId])
+  @@index([actorId, createdAt])
   @@index([createdAt])
   @@map("audit_logs")
 }
@@ -196,29 +221,34 @@ enum FoodType {
 }
 
 model Restaurant {
-  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// One restaurant per owner, with any number of branches.
-  ownerId      String           @unique @map("owner_id") @db.Uuid
-  name         String
-  slug         String           @unique
-  description  String           @default("")
-  status       RestaurantStatus @default(draft)
-  statusReason String?          @map("status_reason")
-  fssaiNumber  String           @map("fssai_number")
-  gstin        String?
-  coverImageId String?          @map("cover_image_id") @db.Uuid
-  submittedAt  DateTime?        @map("submitted_at") @db.Timestamptz(3)
-  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId               String           @unique @map("owner_id") @db.Uuid
+  name                  String
+  slug                  String           @unique
+  description           String           @default("")
+  status                RestaurantStatus @default(draft)
+  statusReason          String?          @map("status_reason")
+  fssaiNumber           String           @map("fssai_number")
+  gstin                 String?
+  coverImageId          String?          @map("cover_image_id") @db.Uuid
+  /// What Tastora keeps of its sales. Null for the usual rate.
+  commissionBasisPoints Int?             @map("commission_basis_points")
+  submittedAt           DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  owner      User                 @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  cuisines   RestaurantCuisine[]
-  documents  RestaurantDocument[]
-  branches   RestaurantBranch[]
-  categories MenuCategory[]
-  items      FoodItem[]
-  reviews    Review[]
-  favourites Favourite[]
+  owner       User                   @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  cuisines    RestaurantCuisine[]
+  documents   RestaurantDocument[]
+  branches    RestaurantBranch[]
+  categories  MenuCategory[]
+  items       FoodItem[]
+  reviews     Review[]
+  favourites  Favourite[]
+  commissions Commission[]
+  adjustments RestaurantAdjustment[]
+  settlements Settlement[]
 
   @@index([status, submittedAt])
   @@map("restaurants")
@@ -391,13 +421,16 @@ model BranchUnavailableItem {
 
 /// One per person and restaurant. Writing again replaces it.
 model Review {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  restaurantId String   @map("restaurant_id") @db.Uuid
-  userId       String   @map("user_id") @db.Uuid
-  rating       Int      @db.SmallInt
-  comment      String   @default("")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  rating       Int       @db.SmallInt
+  comment      String    @default("")
+  /// Staff took it off the restaurant's page, and out of its rating.
+  hiddenAt     DateTime? @map("hidden_at") @db.Timestamptz(3)
+  hiddenReason String?   @map("hidden_reason")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -626,6 +659,8 @@ model Order {
   foodTaxBasisPoints    Int     @map("food_tax_basis_points")
   serviceTaxBasisPoints Int     @map("service_tax_basis_points")
   couponCode            String? @map("coupon_code")
+  /// The rate when it was ordered.
+  commissionBasisPoints Int     @map("commission_basis_points")
 
   /// Eight digits for people to read out. The database makes it, never twice.
   number    Int       @unique @default(dbgenerated("next_order_number()"))
@@ -638,12 +673,15 @@ model Order {
   history       OrderStatusChange[]
   notifications Notification[]
 
-  customer   User                 @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  branch     RestaurantBranch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  items      OrderItem[]
-  redemption CouponRedemption?
-  payments   Payment[]
-  deliveries DeliveryAssignment[]
+  customer    User                   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branch      RestaurantBranch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  items       OrderItem[]
+  redemption  CouponRedemption?
+  payments    Payment[]
+  deliveries  DeliveryAssignment[]
+  commission  Commission?
+  adjustments RestaurantAdjustment[]
+  tickets     SupportTicket[]
 
   @@unique([customerId, idempotencyKey])
   @@index([status, createdAt])
@@ -657,6 +695,8 @@ enum OrderActor {
   restaurant
   /// The delivery partner.
   rider
+  /// Someone who works for Tastora.
+  staff
   /// Tastora itself, such as when the time to answer runs out.
   system
 
@@ -692,6 +732,7 @@ model OrderStatusChange {
   changedBy User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@unique([orderId, status])
+  @@index([status, at])
   @@map("order_status_history")
 }
 
@@ -708,13 +749,16 @@ model Notification {
   id        String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String               @map("user_id") @db.Uuid
   audience  NotificationAudience
-  orderId   String               @map("order_id") @db.Uuid
+  /// About an order, or an answer from support.
+  orderId   String?              @map("order_id") @db.Uuid
+  ticketId  String?              @map("ticket_id") @db.Uuid
   message   String
   createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   readAt    DateTime?            @map("read_at") @db.Timestamptz(3)
 
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order  Order?         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticket SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([userId, audience, createdAt])
   @@map("notifications")
@@ -1013,6 +1057,7 @@ model DeliveryPartner {
   user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   documents   DeliveryDocument[]
   assignments DeliveryAssignment[]
+  transfers   PartnerTransfer[]
 
   @@index([status, submittedAt])
   @@index([isOnline, locatedAt])
@@ -1111,4 +1156,208 @@ model DeliverySettings {
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("delivery_settings")
+}
+
+/// One row: what Tastora keeps of a restaurant's sales, unless the restaurant has its own rate.
+model CommissionSettings {
+  id          Int      @id @default(1) @db.SmallInt
+  basisPoints Int      @default(2000) @map("basis_points")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("commission_settings")
+}
+
+/// What a delivered order earned: Tastora's part and the restaurant's. Written with the delivery and
+/// never changed. Corrections are adjustments.
+model Commission {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId           String   @unique @map("order_id") @db.Uuid
+  restaurantId      String   @map("restaurant_id") @db.Uuid
+  /// The food before any discount, which the commission is a part of. Tastora pays for coupons.
+  foodPaise         Int      @map("food_paise")
+  packagingFeePaise Int      @map("packaging_fee_paise")
+  basisPoints       Int      @map("commission_rate")
+  commissionPaise   Int      @map("commission_amount")
+  /// Food and packaging, less the commission.
+  earningPaise      Int      @map("earning_paise")
+  completedAt       DateTime @map("completed_at") @db.Timestamptz(3)
+
+  order      Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  restaurant Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  item       SettlementItem?
+
+  @@index([restaurantId, completedAt])
+  @@index([completedAt])
+  @@map("commissions")
+}
+
+/// Money that staff add to, or take from, what a restaurant is owed.
+model RestaurantAdjustment {
+  /// Chosen by the browser for one press of the button, so that a retry does not add it twice.
+  id           String   @id @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  orderId      String?  @map("order_id") @db.Uuid
+  /// Below zero when the restaurant pays.
+  amountPaise  Int      @map("amount_paise")
+  /// The restaurant sees it.
+  note         String
+  createdById  String?  @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  restaurant Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  order      Order?          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdBy  User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  item       SettlementItem?
+
+  @@index([restaurantId, createdAt])
+  @@index([orderId])
+  @@index([createdAt])
+  @@map("restaurant_adjustments")
+}
+
+enum SettlementStatus {
+  /// Worked out, and waiting to be paid.
+  pending
+  paid
+  /// Given up. What it covered is owed again.
+  cancelled
+
+  @@map("settlement_status")
+}
+
+/// One payment to one restaurant.
+model Settlement {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId String           @map("restaurant_id") @db.Uuid
+  status       SettlementStatus @default(pending)
+  amountPaise  Int              @map("amount")
+  orderCount   Int              @map("order_count")
+  /// The last day it covers, in India.
+  until        DateTime         @db.Date
+  /// The bank's reference for the transfer.
+  reference    String?
+  createdById  String?          @map("created_by_id") @db.Uuid
+  closedById   String?          @map("closed_by_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When it was paid or cancelled.
+  closedAt     DateTime?        @map("closed_at") @db.Timestamptz(3)
+
+  restaurant Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  createdBy  User?            @relation("maker", fields: [createdById], references: [id], onDelete: SetNull)
+  closedBy   User?            @relation("closer", fields: [closedById], references: [id], onDelete: SetNull)
+  items      SettlementItem[]
+
+  @@index([restaurantId, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("settlements")
+}
+
+/// An order's earning or an adjustment, in the one settlement that pays it.
+model SettlementItem {
+  id           String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  settlementId String  @map("settlement_id") @db.Uuid
+  commissionId String? @unique @map("commission_id") @db.Uuid
+  adjustmentId String? @unique @map("adjustment_id") @db.Uuid
+  amountPaise  Int     @map("amount_paise")
+
+  settlement Settlement            @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  commission Commission?           @relation(fields: [commissionId], references: [id], onDelete: Cascade)
+  adjustment RestaurantAdjustment? @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+
+  @@index([settlementId])
+  @@map("settlement_items")
+}
+
+enum TransferKind {
+  /// Tastora paid the partner.
+  paid_out
+  /// The partner handed over cash from customers.
+  cash_in
+
+  @@map("transfer_kind")
+}
+
+/// Money that changed hands between Tastora and a delivery partner.
+model PartnerTransfer {
+  /// Chosen by the browser, so that a retry does not record it twice.
+  id          String       @id @db.Uuid
+  partnerId   String       @map("partner_id") @db.Uuid
+  kind        TransferKind
+  amountPaise Int          @map("amount_paise")
+  /// The bank's reference, or the receipt for cash.
+  reference   String
+  createdById String?      @map("created_by_id") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  partner   DeliveryPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  createdBy User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([partnerId, createdAt])
+  @@index([createdAt])
+  @@map("partner_transfers")
+}
+
+enum TicketTopic {
+  order
+  payment
+  delivery
+  account
+  other
+
+  @@map("ticket_topic")
+}
+
+enum TicketStatus {
+  /// Waiting for staff.
+  open
+  /// Staff answered.
+  answered
+  resolved
+
+  @@map("ticket_status")
+}
+
+model SupportTicket {
+  id            String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String               @map("user_id") @db.Uuid
+  /// The app it was sent from.
+  audience      NotificationAudience
+  orderId       String?              @map("order_id") @db.Uuid
+  topic         TicketTopic
+  subject       String
+  status        TicketStatus         @default(open)
+  assigneeId    String?              @map("assignee_id") @db.Uuid
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When anyone last wrote something the person can see.
+  lastMessageAt DateTime             @default(now()) @map("last_message_at") @db.Timestamptz(3)
+
+  user          User             @relation("requester", fields: [userId], references: [id], onDelete: Cascade)
+  assignee      User?            @relation("assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  order         Order?           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  messages      SupportMessage[]
+  notifications Notification[]
+
+  @@index([userId, audience, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@index([assigneeId])
+  @@index([orderId])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id         BigInt   @id @default(autoincrement())
+  ticketId   String   @map("ticket_id") @db.Uuid
+  authorId   String?  @map("author_id") @db.Uuid
+  isStaff    Boolean  @map("is_staff")
+  /// A note between staff. The person never sees it.
+  isInternal Boolean  @default(false) @map("is_internal")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, id])
+  @@map("support_messages")
 }

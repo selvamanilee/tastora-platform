@@ -27,17 +27,20 @@ import {
   chargesSchema,
   type CheckoutInput,
   type CompleteDeliveryInput,
-  couponListSchema,
+  type CouponListQuery,
+  couponPageSchema,
   couponSchema,
   type CreateCouponInput,
   type CreateCuisineInput,
   type CreatePaymentInput,
   type CreateRestaurantInput,
+  type CreateTicketInput,
   createUploadSchema,
   cuisineListSchema,
   currentCartSchema,
   currentJobSchema,
   currentUserSchema,
+  type DayRangeInput,
   type DeliveryHistoryQuery,
   deliveryHistorySchema,
   type DeliveryPartnerInput,
@@ -63,6 +66,7 @@ import {
   ownDeliveryPartnerSchema,
   ownRestaurantSchema,
   ownReviewSchema,
+  type OwnSettlementListQuery,
   type PaymentSettingsInput,
   paymentSettingsSchema,
   paymentStartSchema,
@@ -82,6 +86,8 @@ import {
   type RegisterInput,
   reorderedSchema,
   type ReorderInput,
+  restaurantAccountSchema,
+  restaurantAnalyticsSchema,
   type RestaurantListQuery,
   type RestaurantOrderListQuery,
   restaurantOrderPageSchema,
@@ -96,9 +102,15 @@ import {
   type SetHolidaysInput,
   type SetHoursInput,
   type SetRolesInput,
+  settlementPageSchema,
+  settlementSchema,
   type StopOrderInput,
   type SuggestionsQuery,
   suggestionsSchema,
+  type TicketListQuery,
+  ticketPageSchema,
+  type TicketReplyInput,
+  ticketSchema,
   trackingSchema,
   type UpdateBranchInput,
   type UpdateCuisineInput,
@@ -124,8 +136,12 @@ import {
   type UploadKind,
 } from '@tastora/types';
 import { z } from 'zod';
+import { adminMethods } from './admin-client';
+import { toQuery } from './query';
 
 const TIMEOUT_MS = 10_000;
+/** A year of records takes a while to write. */
+const REPORT_TIMEOUT_MS = 60_000;
 /** Long enough for the largest file on a slow phone connection. */
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
@@ -157,18 +173,11 @@ interface RequestOptions<T> {
   body?: unknown;
   schema: z.ZodType<T>;
   signal?: AbortSignal;
+  /** The answer is text for people, not JSON. */
+  isText?: boolean;
 }
 
 const nothing = z.undefined();
-
-/** `?a=1&b=2`, without the values that are undefined or empty. */
-function toQuery(values: Record<string, string | number | boolean | undefined>): string {
-  const params = new URLSearchParams();
-  for (const [name, value] of Object.entries(values)) {
-    if (value !== undefined && value !== '') params.set(name, `${value}`);
-  }
-  return params.size ? `?${params}` : '';
-}
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
@@ -182,8 +191,8 @@ export function createApiClient(baseUrl: string, app: AppName) {
   let onSessionEnded = () => {};
 
   async function send<T>(path: string, options: RequestOptions<T>): Promise<T> {
-    const { method = 'GET', body, schema, signal } = options;
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const { method = 'GET', body, schema, signal, isText = false } = options;
+    const timeout = AbortSignal.timeout(isText ? REPORT_TIMEOUT_MS : TIMEOUT_MS);
     let response: Response;
     let text: string;
     try {
@@ -192,7 +201,7 @@ export function createApiClient(baseUrl: string, app: AppName) {
         // Sends and stores the refresh cookie, which lives on the API's own host.
         credentials: 'include',
         headers: {
-          accept: 'application/json',
+          accept: isText ? 'text/csv, application/json' : 'application/json',
           [APP_HEADER]: app,
           ...(body !== undefined && { 'content-type': 'application/json' }),
           ...(accessToken && { authorization: `Bearer ${accessToken}` }),
@@ -221,7 +230,7 @@ export function createApiClient(baseUrl: string, app: AppName) {
         throw new ApiError(code, message, response.status, details, requestId);
       }
     } else {
-      const parsed = schema.safeParse(json);
+      const parsed = schema.safeParse(isText ? text : json);
       if (parsed.success) return parsed.data;
     }
     throw new ApiError(
@@ -314,7 +323,15 @@ export function createApiClient(baseUrl: string, app: AppName) {
   const signInWith = async (path: string, body: unknown) =>
     keep(await send(path, { method: 'POST', body, schema: authResultSchema }));
 
+  const admin = adminMethods({
+    get: (path, schema, signal) => sendAsUser(path, { schema, signal }),
+    save,
+    getText: (path) => sendAsUser(path, { schema: z.string(), isText: true }),
+  });
+
   return {
+    ...admin,
+
     /** For Socket.IO, which has no headers for it. Any request above keeps it fresh. */
     getAccessToken: () => accessToken,
 
@@ -393,6 +410,15 @@ export function createApiClient(baseUrl: string, app: AppName) {
       sendAsUser('/notifications', { schema: notificationListSchema, signal }),
     readNotifications: (until: string) =>
       save('POST', '/notifications/read', notificationListSchema, { until }),
+    listTickets: (query: TicketListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/support/tickets${toQuery(query)}`, { schema: ticketPageSchema, signal }),
+    getTicket: (id: string, signal?: AbortSignal) =>
+      sendAsUser(`/support/tickets/${id}`, { schema: ticketSchema, signal }),
+    createTicket: (input: CreateTicketInput) =>
+      save('POST', '/support/tickets', ticketSchema, input),
+    replyToTicket: (id: string, input: TicketReplyInput) =>
+      save('POST', `/support/tickets/${id}/messages`, ticketSchema, input),
+    readTicket: (id: string) => save('POST', `/support/tickets/${id}/read`, nothing),
     createPayment: (input: CreatePaymentInput) =>
       save('POST', '/payments/create', paymentStartSchema, input),
     verifyPayment: (input: VerifyPaymentInput) =>
@@ -484,6 +510,21 @@ export function createApiClient(baseUrl: string, app: AppName) {
       save('POST', `/restaurant/orders/${id}/status`, restaurantOrderSchema, { status }),
     stopOrder: (id: string, input: StopOrderInput) =>
       save('POST', `/restaurant/orders/${id}/cancel`, restaurantOrderSchema, input),
+
+    getRestaurantAccount: (signal?: AbortSignal) =>
+      sendAsUser('/restaurant/account', { schema: restaurantAccountSchema, signal }),
+    getRestaurantAnalytics: (range: DayRangeInput, signal?: AbortSignal) =>
+      sendAsUser(`/restaurant/analytics${toQuery(range)}`, {
+        schema: restaurantAnalyticsSchema,
+        signal,
+      }),
+    listOwnSettlements: (query: OwnSettlementListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/restaurant/settlements${toQuery(query)}`, {
+        schema: settlementPageSchema,
+        signal,
+      }),
+    getOwnSettlement: (id: string, signal?: AbortSignal) =>
+      sendAsUser(`/restaurant/settlements/${id}`, { schema: settlementSchema, signal }),
 
     getMenu: (signal?: AbortSignal) =>
       sendAsUser('/restaurant/menu', { schema: menuResponseSchema, signal }),
@@ -593,8 +634,8 @@ export function createApiClient(baseUrl: string, app: AppName) {
       save('POST', '/admin/cuisines', adminCuisineSchema, input),
     updateCuisine: (id: string, input: UpdateCuisineInput) =>
       save('PATCH', `/admin/cuisines/${id}`, adminCuisineSchema, input),
-    listCoupons: (signal?: AbortSignal) =>
-      sendAsUser('/admin/coupons', { schema: couponListSchema, signal }),
+    listCoupons: (query: CouponListQuery, signal?: AbortSignal) =>
+      sendAsUser(`/admin/coupons${toQuery(query)}`, { schema: couponPageSchema, signal }),
     createCoupon: (input: CreateCouponInput) => save('POST', '/admin/coupons', couponSchema, input),
     switchCoupon: (id: string, isActive: boolean) =>
       save('PATCH', `/admin/coupons/${id}`, couponSchema, { isActive }),

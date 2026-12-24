@@ -500,7 +500,7 @@ describe('administration', () => {
     await admin.send('patch', `/admin/coupons/${body.id}`, { isActive: false }).expect(200);
     // Its terms are fixed.
     await admin.send('patch', `/admin/coupons/${body.id}`, { value: 90 }).expect(400);
-    expect((await admin.send('get', '/admin/coupons')).body).toMatchObject([
+    expect((await admin.send('get', '/admin/coupons')).body.items).toMatchObject([
       { code: 'WELCOME50', isActive: false, usedCount: 0 },
     ]);
     const actions = await t.prisma.auditLog.findMany({ orderBy: { createdAt: 'asc' } });

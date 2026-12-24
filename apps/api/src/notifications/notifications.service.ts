@@ -14,7 +14,9 @@ export class NotificationsService {
   /** In the transaction of the change it is about, so that neither exists without the other. */
   async add(
     tx: Tx,
-    data: { userId: string; audience: NotificationAudience; orderId: string; message: string },
+    data: { userId: string; audience: NotificationAudience; message: string } & (
+      { orderId: string } | { ticketId: string }
+    ),
   ): Promise<void> {
     await tx.notification.create({ data });
   }
@@ -23,6 +25,14 @@ export class NotificationsService {
   async settle(tx: Tx, orderId: string, audience: NotificationAudience): Promise<void> {
     await tx.notification.updateMany({
       where: { orderId, audience, readAt: null },
+      data: { readAt: new Date() },
+    });
+  }
+
+  /** Marks answers from support as read, once the person has opened them. */
+  async settleTicket(ticketId: string): Promise<void> {
+    await this.prisma.notification.updateMany({
+      where: { ticketId, readAt: null },
       data: { readAt: new Date() },
     });
   }
@@ -37,9 +47,10 @@ export class NotificationsService {
       this.prisma.notification.count({ where: { userId, audience, readAt: null } }),
     ]);
     return {
-      items: rows.map(({ id, orderId, message, createdAt, readAt }) => ({
+      items: rows.map(({ id, orderId, ticketId, message, createdAt, readAt }) => ({
         id,
         orderId,
+        ticketId,
         message,
         createdAt: createdAt.toISOString(),
         isRead: readAt !== null,

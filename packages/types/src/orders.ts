@@ -1,7 +1,7 @@
 import type { Rider } from './delivery';
 import type { Cart, OrderLine, OrderStatus } from './ordering';
 
-export const ORDER_ACTORS = ['customer', 'restaurant', 'rider', 'system'] as const;
+export const ORDER_ACTORS = ['customer', 'restaurant', 'rider', 'staff', 'system'] as const;
 export type OrderActor = (typeof ORDER_ACTORS)[number];
 
 /** Why a restaurant turns an order down, or stops one it took. */
@@ -69,7 +69,9 @@ export interface Reordered {
 
 export interface Notification {
   id: string;
-  orderId: string;
+  /** What it is about: an order, or a question to support. The other is null. */
+  orderId: string | null;
+  ticketId: string | null;
   message: string;
   createdAt: string;
   isRead: boolean;

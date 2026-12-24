@@ -1,4 +1,4 @@
-import { RequireAuth } from '@tastora/ui';
+import { ButtonLink, RequireAuth } from '@tastora/ui';
 import type { Metadata } from 'next';
 import { OrderList } from '@/components/order-list';
 import { PageBody } from '@/components/page-body';
@@ -11,7 +11,12 @@ export default function OrdersPage() {
     <>
       <SiteHeader />
       <PageBody>
-        <h1 className="display-type mb-7 text-[clamp(1.875rem,4.5vw,2.75rem)]">Your orders</h1>
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-x-8">
+          <h1 className="display-type text-[clamp(1.875rem,4.5vw,2.75rem)]">Your orders</h1>
+          <ButtonLink variant="link" href="/support">
+            Help
+          </ButtonLink>
+        </div>
         <RequireAuth>
           <OrderList />
         </RequireAuth>

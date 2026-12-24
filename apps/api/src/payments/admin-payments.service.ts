@@ -2,15 +2,12 @@ import { Injectable } from '@nestjs/common';
 import type { AdminPaymentListQuery, AdminRefundListQuery } from '@tastora/schemas';
 import type { AdminPayment, AdminPaymentSummary, AdminRefund, Page } from '@tastora/types';
 import { PrismaService } from '../database/prisma.service';
+import { isUuid } from '../common/search';
 import type { Prisma } from '../generated/prisma/client';
+import { ordersMatching } from '../orders/order-search';
 import { refundable } from '../ordering/refundable';
 import { attemptParts, toAttempt } from '../ordering/order-views.service';
 import { notFound } from '../restaurants/restaurant-access.service';
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-/** An order number, however it was copied. */
-const NUMBER = /^\d{4} ?\d{4}$/;
 
 const refundParts = {
   requestedBy: { select: { name: true } },
@@ -30,22 +27,15 @@ export class AdminPaymentsService {
   /** The latest first. */
   async list(query: AdminPaymentListQuery): Promise<Page<AdminPaymentSummary>> {
     const { provider, status, search, page, pageSize } = query;
-    const contains = { contains: search, mode: 'insensitive' as const };
     const where: Prisma.PaymentWhereInput = {
       provider,
       status,
       ...(search && {
         OR: [
-          ...(UUID.test(search) ? [{ orderId: search }, { id: search }] : []),
-          ...(NUMBER.test(search) ? [{ order: { number: Number(search.replace(' ', '')) } }] : []),
+          ...(isUuid(search) ? [{ id: search }] : []),
           { providerOrderId: search },
           { attempts: { some: { providerPaymentId: search } } },
-          { order: { restaurantName: contains } },
-          {
-            order: {
-              customer: { OR: [{ name: contains }, { email: contains }, { phone: contains }] },
-            },
-          },
+          { order: ordersMatching(search) },
         ],
       }),
     };
@@ -118,8 +108,17 @@ export class AdminPaymentsService {
 
   /** The latest first. */
   async listRefunds(query: AdminRefundListQuery): Promise<Page<AdminRefund>> {
-    const { status, page, pageSize } = query;
-    const where = { status };
+    const { status, search, page, pageSize } = query;
+    const where: Prisma.RefundWhereInput = {
+      status,
+      ...(search && {
+        OR: [
+          { providerRefundId: search },
+          { attempt: { providerPaymentId: search } },
+          { attempt: { payment: { order: ordersMatching(search) } } },
+        ],
+      }),
+    };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.refund.findMany({
         where,

@@ -20,11 +20,14 @@ export function priceOrder({
   const discount = Math.min(discountPaise, subtotalPaise);
   const deliveryFeePaise = deliveryFee(distanceMeters, charges);
   const { platformFeePaise } = charges;
-  const foodTaxPaise = tax(
+  const foodTaxPaise = shareOf(
     subtotalPaise - discount + packagingFeePaise,
     charges.foodTaxBasisPoints,
   );
-  const serviceTaxPaise = tax(deliveryFeePaise + platformFeePaise, charges.serviceTaxBasisPoints);
+  const serviceTaxPaise = shareOf(
+    deliveryFeePaise + platformFeePaise,
+    charges.serviceTaxBasisPoints,
+  );
   return {
     subtotalPaise,
     discountPaise: discount,
@@ -62,5 +65,5 @@ export function byDistance(
 }
 
 /** To the nearest paisa, halves up. */
-const tax = (amountPaise: number, basisPoints: number): number =>
+export const shareOf = (amountPaise: number, basisPoints: number): number =>
   Math.round((amountPaise * basisPoints) / BASIS_POINTS);

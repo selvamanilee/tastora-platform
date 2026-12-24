@@ -132,6 +132,7 @@ function OwnReviewArea({ restaurantId }: { restaurantId: string }) {
       <SavedReview
         restaurantId={restaurantId}
         review={data.review}
+        hiddenReason={data.hiddenReason}
         onEdit={() => setEditing(true)}
       />
     );
@@ -147,10 +148,12 @@ function OwnReviewArea({ restaurantId }: { restaurantId: string }) {
 function SavedReview({
   restaurantId,
   review,
+  hiddenReason,
   onEdit,
 }: {
   restaurantId: string;
   review: Review;
+  hiddenReason: string | null;
   onEdit: () => void;
 }) {
   const { client } = useApi();
@@ -163,6 +166,11 @@ function SavedReview({
         <Stars rating={review.rating} />
       </p>
       {review.comment && <p className="mt-1 break-words whitespace-pre-line">{review.comment}</p>}
+      {hiddenReason && (
+        <p className="mt-3 border-l-4 border-destructive pl-4 break-words">
+          Only you can see this review, because Tastora hid it: {hiddenReason}
+        </p>
+      )}
       <div className="flex gap-6">
         <Button variant="link" onClick={onEdit}>
           Change review

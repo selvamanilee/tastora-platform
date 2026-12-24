@@ -3,11 +3,13 @@
 import { useAdminDeliveryPartner, useApi, useAuth, useInvalidate } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
 import type { AdminDeliveryPartner, DeliveryDocumentType } from '@tastora/types';
-import { QueryView } from '@tastora/ui';
+import { Button, QueryView, useCan } from '@tastora/ui';
+import { useState } from 'react';
 import { VEHICLE } from './delivery-partner-table';
 import { formatDate } from './format';
 import { RestaurantStatusTag } from './restaurant-status';
 import { Decision, DocumentRow, Fact, ReviewSection } from './review-parts';
+import { describeBalance, TransferDialog } from './transfer-dialog';
 
 const DOCUMENTS: Record<DeliveryDocumentType, string> = {
   photo_id: 'Photo ID',
@@ -29,7 +31,9 @@ function Review({ partner }: { partner: AdminDeliveryPartner }) {
   const invalidate = useInvalidate();
   const canReview =
     auth.status === 'signed-in' && auth.user.permissions.includes('delivery-partners:review');
-  const { id, person, earned } = partner;
+  const canPay = useCan()('settlements:manage');
+  const [paying, setPaying] = useState(false);
+  const { id, person, earned, account } = partner;
   const name = person.name ?? 'No name yet';
   const refresh = () => invalidate('admin-delivery-partners');
   /** Does it to this partner, then shows what became of them. */
@@ -81,6 +85,39 @@ function Review({ partner }: { partner: AdminDeliveryPartner }) {
           <Fact label="Earned so far">{formatPaise(earned.payPaise)}</Fact>
           <Fact label="Cash taken from customers">{formatPaise(earned.collectedPaise)}</Fact>
         </dl>
+      </ReviewSection>
+
+      <ReviewSection title="Money">
+        <p className="text-lg font-bold">{describeBalance(account.balancePaise)}</p>
+        {canPay && partner.submittedAt && (
+          <Button variant="outline" className="mt-4" onClick={() => setPaying(true)}>
+            Record a payment
+          </Button>
+        )}
+        {account.transfers.length > 0 && (
+          <ul
+            aria-label="Payments"
+            className="mt-5 max-w-3xl divide-y divide-border border-y border-border"
+          >
+            {account.transfers.map((transfer) => (
+              <li key={transfer.id} className="flex justify-between gap-6 py-3">
+                <span className="min-w-0 break-words">
+                  {transfer.kind === 'paid_out' ? 'Paid to the partner' : 'Cash handed over'}
+                  <span className="block text-muted-foreground">
+                    {formatDate(transfer.createdAt)}, {transfer.reference}
+                  </span>
+                </span>
+                <span className="font-bold tabular-nums">{formatPaise(transfer.amountPaise)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {paying && (
+          <TransferDialog
+            partner={{ id, name, balancePaise: account.balancePaise }}
+            onClose={() => setPaying(false)}
+          />
+        )}
       </ReviewSection>
 
       <ReviewSection title="Documents">

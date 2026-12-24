@@ -4,6 +4,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { OrderingModule } from '../ordering/ordering.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { StorageModule } from '../storage/storage.module';
+import { PartnerAccountsController } from './accounts.controller';
+import { PartnerAccountsService } from './accounts.service';
 import { AdminDeliveryPartnersController, DeliveryPayController } from './admin.controller';
 import { AdminDeliveryPartnersService } from './admin.service';
 import { DeliveryController, DeliveryOnboardingController } from './delivery.controller';
@@ -19,10 +21,12 @@ import { DeliveryPayService } from './pay.service';
     DeliveryOnboardingController,
     AdminDeliveryPartnersController,
     DeliveryPayController,
+    PartnerAccountsController,
   ],
   providers: [
     DeliveryPartnersService,
     DeliveryJobsService,
+    PartnerAccountsService,
     DeliveryPayService,
     DispatchService,
     AdminDeliveryPartnersService,

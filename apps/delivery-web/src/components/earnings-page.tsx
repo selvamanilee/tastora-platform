@@ -2,14 +2,14 @@
 
 import { useDeliveries, useEarnings } from '@tastora/api-client/react';
 import { formatMeters, formatOrderNumber, formatPaise } from '@tastora/schemas';
-import type { DeliveryRecord, Earned, Earnings } from '@tastora/types';
+import type { DeliveryRecord, Earned, Earnings, PartnerAccount } from '@tastora/types';
 import { PageTitle, Pager, QueryView, Section } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 
 const PAGE_SIZE = 20;
 
-const PERIODS: { key: keyof Earnings; label: string }[] = [
+const PERIODS: { key: Exclude<keyof Earnings, 'account'>; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: 'thisWeek', label: 'This week' },
   { key: 'allTime', label: 'Since you started' },
@@ -36,12 +36,10 @@ export function EarningsPage() {
                 ))}
               </tbody>
             </table>
-            {earnings.allTime.collectedPaise > 0 && (
-              <p className="mt-5 max-w-xl">
-                Customers have paid you {formatPaise(earnings.allTime.collectedPaise)} in cash so
-                far. That money belongs to Tastora and isn’t part of what you earned.
-              </p>
-            )}
+            <Account
+              account={earnings.account}
+              hasCollected={earnings.allTime.collectedPaise > 0}
+            />
           </>
         )}
       </QueryView>
@@ -59,6 +57,48 @@ const Period = ({ label, earned }: { label: string; earned: Earned }) => (
     </td>
   </tr>
 );
+
+/** What Tastora and the partner owe each other, and the payments between them. */
+function Account({
+  account: { balancePaise, transfers },
+  hasCollected,
+}: {
+  account: PartnerAccount;
+  hasCollected: boolean;
+}) {
+  return (
+    <Section title="Between you and Tastora">
+      <p className="text-xl font-bold">
+        {balancePaise > 0
+          ? `Tastora owes you ${formatPaise(balancePaise)}`
+          : balancePaise < 0
+            ? `You owe Tastora ${formatPaise(-balancePaise)}`
+            : 'Nobody owes anything'}
+      </p>
+      {hasCollected && (
+        <p className="mt-2 max-w-xl">
+          Cash from customers belongs to Tastora. We take what you earned off it, and settle the
+          rest with you.
+        </p>
+      )}
+      {transfers.length > 0 && (
+        <ul aria-label="Payments" className="mt-5 divide-y divide-border border-y border-border">
+          {transfers.map(({ id, kind, amountPaise, reference, createdAt }) => (
+            <li key={id} className="flex items-start justify-between gap-6 py-3">
+              <span className="min-w-0 break-words">
+                {kind === 'paid_out' ? 'Paid to you' : 'Cash you handed over'}
+                <span className="block text-muted-foreground">
+                  {formatDateTime(createdAt)}, {reference}
+                </span>
+              </span>
+              <span className="font-bold tabular-nums">{formatPaise(amountPaise)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
 
 function Deliveries() {
   const [page, setPage] = useState(1);

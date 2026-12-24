@@ -19,7 +19,7 @@ import {
   REFUND_STATUSES,
 } from '@tastora/types';
 import { z } from 'zod';
-import { nullableText, pageFields, pageOf, text } from './fields';
+import { nullableText, pageFields, pageOf, searchField, text } from './fields';
 
 // --- Requests ---
 
@@ -61,11 +61,12 @@ export const paymentSettingsSchema = z.strictObject({
 export const adminPaymentListQuerySchema = z.strictObject({
   provider: z.enum(PAYMENT_PROVIDERS).optional(),
   status: z.enum(PAYMENT_STATUSES).optional(),
-  search: z.string().trim().max(100).default(''),
+  search: searchField,
   ...pageFields,
 });
 export const adminRefundListQuerySchema = z.strictObject({
   status: z.enum(REFUND_STATUSES).optional(),
+  search: searchField,
   ...pageFields,
 });
 export const reconciliationListQuerySchema = z.strictObject(pageFields);

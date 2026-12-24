@@ -51,6 +51,12 @@ real state of its own.
 
 - **Closed by default.** Every endpoint needs a signed-in user unless marked `@Public()`. Use
   `@RequirePermission()` for anything more. Permissions are listed in `packages/types/src/auth.ts`.
+- **Administrators decide what the three staff roles can do**: support agent, operations manager and
+  finance manager. It is read from the database on every request, so a change applies at once. The other
+  roles are fixed. Giving roles and changing permissions stay with administrators, because either could
+  be used to obtain everything else.
+- **Suspending** an account ends its sessions. Only an administrator can suspend staff, and nobody can suspend an
+  administrator.
 - **Roles are given, never taken.** Registration always creates a `customer`, whichever app it is
   done in. An administrator grants other roles, and nobody can change their own. Onboarding
   grants only the partner role and the delivery role.
@@ -232,9 +238,68 @@ it really contains:
 
 Unused uploads expire after a day.
 
+## Running Tastora
+
+**Commission.** The usual rate is under Commission rates, and a restaurant can have its own. The rate is
+copied into the order at checkout. When the order is delivered, a `commissions` row records the food, the
+commission and what the restaurant earns. The database refuses to change it.
+
+- Commission is on the food before any coupon, because Tastora pays for coupons.
+- Packaging goes to the restaurant in full.
+- Tastora keeps the food tax and service tax it collected, to pay on. Have a tax professional confirm
+  this, and whether commission needs GST of its own. Tastora does not add any.
+
+**Settlements.** Staff choose a last day, which must be over, and get one settlement for each restaurant
+that is owed something. An order goes in once it is delivered, its payment has arrived, and no question
+about it is open. A unique index allows each order into one settlement only. Someone then pays by bank and
+records the reference. Tastora does not move the money itself. A settlement that was not paid can be given
+up, and its orders go into the next one.
+
+**Corrections** are adjustments with a note, up or down, never edits. They go into the next settlement.
+
+**Delivery partners** owe the cash they collected and are owed their pay. The balance is worked out from
+finished deliveries and recorded transfers, never stored.
+
+**The money report** adds up orders by the moment they ended, which happens once, so each rupee belongs to
+one day. It shows where customers' money went and, separately, how Tastora's part comes about. The two
+must agree. Five checks compare records that are kept apart:
+
+| Check                | Compares                                                         |
+| -------------------- | ---------------------------------------------------------------- |
+| Bills paid           | Totals of delivered orders with the payments for them            |
+| Stopped and refunded | Money taken for orders that stopped with their refunds           |
+| Cash collected       | Cash payments with what partners say they took                   |
+| Commission recorded  | Commission worked out again from the orders with the rows made   |
+| Settlements add up   | What settlements say with the orders and adjustments inside them |
+
+A check that differs usually means a refund is still on its way. Look under Payments, Refunds.
+
+**Stepping into an order.** Staff can cancel before it leaves the restaurant, take it from a partner who
+does not collect it, and finish one whose partner went silent. They go through the same status service as
+everyone else, and give a reason.
+
+**Support.** Customers, owners and delivery partners ask from their own app and see only their own
+questions. Whoever answers first takes the question. Notes between staff are never sent to the person who
+asked. Writing again opens a resolved question.
+
+**The audit log** records every change that staff make, in the same transaction as the change, with who,
+when and why. Downloads and opened documents are recorded too. The database refuses to change or remove
+entries.
+
+**Downloads** are CSV files without phone numbers or addresses, at most 50,000 rows. Text that a
+spreadsheet would run as a formula is made harmless.
+
+**Hidden reviews** no longer count in a restaurant's rating. Their author sees that they are hidden.
+
 ## Known limits
 
-- Until the admin portal can hide reviews (Phase 9), only their authors can remove them.
+- Settlement money and transfers to partners are recorded here, but sent through your bank.
+- Restaurants give no bank details in the portal yet. Keep them elsewhere until payouts are built.
+- There are no tax invoices or TDS and TCS statements. Ask your accountant what you must issue.
+- Reports read the live tables. With millions of orders they will need summaries of their own.
+- Support cannot receive pictures, and news of an answer appears only inside the app until Phase 10.
+- Orders delivered before Phase 9 got their commission at 20%, the starting rate, when it was installed.
+
 - Areas are placed by PIN code and are approximate, a few by several kilometres. The browser's own
   location is more exact. An address is accepted within 40 km of its PIN code's known positions, and
   the delivery fee depends on that position.
@@ -242,15 +307,11 @@ Unused uploads expire after a day.
 - A web page reports its location only while it is open. The delivery portal keeps the screen on; a
   partner who switches to another app may go silent until they return.
 - An order stays `ready` while no partner is near. The restaurant can cancel it.
-- A collected order whose partner disappears needs staff, whose tools arrive in Phase 9. So does
-  collecting the cash that partners hold, and paying them.
 - An order handed over before Phase 8 stays `picked_up`, because no partner was recorded for it.
 - A partner is not paid when the restaurant cancels after they accepted.
 - Approved partners cannot replace a document or change vehicle.
 - The restaurant has to keep the portal open to notice an order. Sound, email, text messages and push
   are Phase 10.
-- Administrators see an order through its payment. Their own order screens, and cancelling for
-  someone, are Phase 9.
 - Orders that were `placed` before Phase 7 are turned down and refunded within a minute of the upgrade,
   because no restaurant ever saw them.
 - Ordering needs a verified phone number, so an SMS provider is required before launch.

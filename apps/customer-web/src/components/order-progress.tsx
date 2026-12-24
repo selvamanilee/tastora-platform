@@ -77,9 +77,9 @@ function describeStatus({ status, restaurantName, answerBy, readyBy, timeline }:
     case 'rejected':
       return `${restaurantName} couldn’t take your order.${reason}`;
     case 'cancelled':
-      return last?.actor === 'customer'
-        ? 'You cancelled this order.'
-        : `${restaurantName} had to cancel your order.${reason}`;
+      if (last?.actor === 'customer') return 'You cancelled this order.';
+      if (last?.actor === 'staff') return 'Tastora support cancelled this order.';
+      return `${restaurantName} had to cancel your order.${reason}`;
     case 'awaiting_payment':
       return '';
   }

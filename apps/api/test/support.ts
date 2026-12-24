@@ -3,13 +3,61 @@ import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FakeRazorpay, fakeRazorpayKeys } from '@tastora/fake-razorpay';
 import { authResultSchema } from '@tastora/schemas';
-import { APP_HEADER, type AppName, type AuthResult, type Role } from '@tastora/types';
+import {
+  APP_HEADER,
+  type AppName,
+  type AuthResult,
+  type Role,
+  STAFF_ROLES,
+  type StaffPermission,
+  type StaffRole,
+} from '@tastora/types';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { RedisService } from '../src/cache/redis.service';
 import { configureApp } from '../src/configure-app';
 import { PrismaService } from '../src/database/prisma.service';
 import { SmsSender } from '../src/sms/sms.module';
+
+/** As the migration sets them. Written out, so that a test cannot leave its changes to the next file. */
+const ROLE_DEFAULTS: Record<StaffRole, StaffPermission[]> = {
+  support_agent: [
+    'orders:read',
+    'users:read',
+    'restaurants:read',
+    'delivery-partners:read',
+    'payments:read',
+    'support:work',
+    'reviews:moderate',
+  ],
+  operations_manager: [
+    'reports:read',
+    'orders:read',
+    'orders:manage',
+    'users:read',
+    'users:suspend',
+    'restaurants:read',
+    'restaurants:review',
+    'delivery-partners:read',
+    'delivery-partners:review',
+    'cuisines:manage',
+    'payments:read',
+    'support:work',
+    'reviews:moderate',
+  ],
+  finance_manager: [
+    'reports:read',
+    'orders:read',
+    'restaurants:read',
+    'delivery-partners:read',
+    'payments:read',
+    'payments:manage',
+    'settlements:read',
+    'settlements:manage',
+    'charges:manage',
+    'coupons:manage',
+  ],
+};
 
 const CASH_FOR_ALL = { isCashEnabled: true, cashMaxPaise: 200_000, cashAfterPaidOrders: 0 };
 export const PASSWORD = 'correct horse battery';
@@ -62,6 +110,8 @@ export async function startApp(extraModules: Type[] = []) {
     await prisma.restaurant.deleteMany();
     await prisma.cuisine.deleteMany();
     await prisma.user.deleteMany();
+    for (const role of STAFF_ROLES) await allow(role, ROLE_DEFAULTS[role]);
+    await prisma.commissionSettings.update({ where: { id: 1 }, data: { basisPoints: 2000 } });
     await redis.flushdb();
   }
 
@@ -86,7 +136,16 @@ export async function startApp(extraModules: Type[] = []) {
     await razorpay.close();
   }
 
-  return { app, prisma, redis, sms, razorpay, reset, giveRoles, staff, client, close };
+  /** Replaces what a staff role may do. */
+  async function allow(name: StaffRole, permissions: StaffPermission[]): Promise<void> {
+    const { id } = await prisma.role.findUniqueOrThrow({ where: { name } });
+    await prisma.rolePermission.deleteMany({ where: { roleId: id } });
+    await prisma.rolePermission.createMany({
+      data: permissions.map((permission) => ({ roleId: id, permission })),
+    });
+  }
+
+  return { app, prisma, redis, sms, razorpay, reset, giveRoles, staff, allow, client, close };
 }
 
 let nextAddress = 0;

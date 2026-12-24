@@ -5,6 +5,7 @@ import { ApiException } from '../common/api-exception';
 import type { Order as OrderRow, Prisma } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { canMove, isStopped } from './order-moves';
+import { shareOf } from './pricing';
 import { refundable } from './refundable';
 
 type Tx = Prisma.TransactionClient;
@@ -66,7 +67,7 @@ export class OrderStatusService {
     await lockOrder(tx, orderId);
     const order = await tx.order.findUniqueOrThrow({
       where: { id: orderId },
-      include: { branch: { select: { restaurant: { select: { ownerId: true } } } } },
+      include: { branch: { select: { restaurant: { select: { id: true, ownerId: true } } } } },
     });
     if (order.status === to) return [];
     if (!canMove(order.status, to, actor)) {
@@ -80,6 +81,7 @@ export class OrderStatusService {
     await tx.orderStatusChange.create({
       data: { orderId, status: to, actor, actorId, reason, at },
     });
+    if (to === 'delivered') await this.recordCommission(tx, order, at);
     const refunds = isStopped(to) ? await this.giveBack(tx, orderId) : [];
     if (isStopped(to)) await this.sendRiderAway(tx, order);
 
@@ -107,6 +109,28 @@ export class OrderStatusService {
       });
     }
     return refunds;
+  }
+
+  /** What the restaurant earned with a delivered order, and Tastora's part of it. */
+  private async recordCommission(
+    tx: Tx,
+    order: OrderRow & { branch: { restaurant: { id: string } } },
+    completedAt: Date,
+  ): Promise<void> {
+    const { subtotalPaise: foodPaise, packagingFeePaise, commissionBasisPoints } = order;
+    const commissionPaise = shareOf(foodPaise, commissionBasisPoints);
+    await tx.commission.create({
+      data: {
+        orderId: order.id,
+        restaurantId: order.branch.restaurant.id,
+        foodPaise,
+        packagingFeePaise,
+        basisPoints: commissionBasisPoints,
+        commissionPaise,
+        earningPaise: foodPaise + packagingFeePaise - commissionPaise,
+        completedAt,
+      },
+    });
   }
 
   /** Frees the delivery partner who was asked or on the way to collect it. */
@@ -158,6 +182,7 @@ function newsForRestaurant(order: Named, to: OrderStatus, actor: OrderActor): st
   const name = `Order ${formatOrderNumber(order.number)}`;
   if (to === 'placed') return `${name} is new at ${order.branchName}.`;
   if (to === 'cancelled' && actor === 'customer') return `${name} was cancelled by the customer.`;
+  if (to === 'cancelled' && actor === 'staff') return `${name} was cancelled by Tastora.`;
   if (to === 'rejected' && actor === 'system') {
     return `${name} was turned down because nobody answered in time.`;
   }
@@ -187,7 +212,10 @@ function newsForCustomer(
         ? `${restaurantName} didn’t answer in time, so we cancelled your order.`
         : `${restaurantName} couldn’t take your order.`;
     case 'cancelled':
-      return actor === 'customer' ? null : `${restaurantName} had to cancel your order.`;
+      if (actor === 'customer') return null;
+      return actor === 'staff'
+        ? `We cancelled your order from ${restaurantName}.`
+        : `${restaurantName} had to cancel your order.`;
     default:
       return null;
   }

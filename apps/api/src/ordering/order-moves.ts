@@ -11,14 +11,15 @@ export const MOVES: Record<OrderStatus, Partial<Record<OrderStatus, readonly Ord
   placed: {
     accepted: ['restaurant'],
     rejected: ['restaurant', 'system'],
-    cancelled: ['customer'],
+    cancelled: ['customer', 'staff'],
   },
-  // From here food is being made, so only the restaurant can stop it.
-  accepted: { preparing: ['restaurant'], cancelled: ['customer', 'restaurant'] },
-  preparing: { ready: ['restaurant'], cancelled: ['restaurant'] },
+  accepted: { preparing: ['restaurant'], cancelled: ['customer', 'restaurant', 'staff'] },
+  // From here food is being made, so the customer can’t stop it any more.
+  preparing: { ready: ['restaurant'], cancelled: ['restaurant', 'staff'] },
   // Leaves only with the delivery partner who took the job.
-  ready: { picked_up: ['rider'], cancelled: ['restaurant'] },
-  picked_up: { delivered: ['rider'], undelivered: ['rider'] },
+  ready: { picked_up: ['rider'], cancelled: ['restaurant', 'staff'] },
+  // Staff finish it when the partner never said what happened.
+  picked_up: { delivered: ['rider', 'staff'], undelivered: ['rider', 'staff'] },
   delivered: {},
   undelivered: {},
   payment_failed: {},

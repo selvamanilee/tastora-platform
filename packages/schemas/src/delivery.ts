@@ -9,6 +9,8 @@ import {
   type Earnings,
   ORDER_STATUSES,
   type OwnDeliveryPartner,
+  type PartnerAccount,
+  TRANSFER_KINDS,
   type Page,
   RESTAURANT_STATUSES,
   type RiderLocation,
@@ -176,10 +178,23 @@ const earnedSchema = z.object({
   deliveries: z.number(),
   collectedPaise: z.number(),
 });
+export const partnerAccountSchema = z.object({
+  balancePaise: z.number(),
+  transfers: z.array(
+    z.object({
+      id: z.uuid(),
+      kind: z.enum(TRANSFER_KINDS),
+      amountPaise: z.number(),
+      reference: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+}) satisfies z.ZodType<PartnerAccount>;
 export const earningsSchema = z.object({
   today: earnedSchema,
   thisWeek: earnedSchema,
   allTime: earnedSchema,
+  account: partnerAccountSchema,
 }) satisfies z.ZodType<Earnings>;
 
 export const riderFields = {
@@ -222,4 +237,5 @@ export const adminDeliveryPartnerSchema = ownDeliveryPartnerSchema.extend({
   }),
   submittedAt: nullableText,
   earned: earnedSchema,
+  account: partnerAccountSchema,
 }) satisfies z.ZodType<AdminDeliveryPartner>;

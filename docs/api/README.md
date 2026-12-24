@@ -15,20 +15,18 @@ Base path `/api/v1`. The reference is generated from code: `/api/docs` (Swagger)
 Every request that signs in, refreshes or signs out must send `x-tastora-app`: `customer`, `partner`,
 `delivery` or `admin`. Send the access token as `Authorization: Bearer <token>`.
 
-| Endpoint                     | Purpose                                                  |
-| ---------------------------- | -------------------------------------------------------- |
-| `POST /auth/register`        | Create a customer account and sign in                    |
-| `POST /auth/login`           | Sign in with email and password                          |
-| `POST /auth/send-otp`        | Text a code to a phone                                   |
-| `POST /auth/verify-otp`      | Sign in with the code. Creates a customer on first use   |
-| `POST /auth/refresh`         | New access token, using the refresh cookie               |
-| `POST /auth/logout`          | End this session                                         |
-| `GET`, `PATCH /auth/me`      | Read the signed-in user, or change the name              |
-| `PUT /auth/me/phone`         | Set the phone number, proved by a code                   |
-| `GET /auth/sessions`         | Everywhere you are signed in                             |
-| `DELETE /auth/sessions/:id`  | Sign out one of them                                     |
-| `GET /admin/users`           | Search users. Needs `users:read`                         |
-| `PUT /admin/users/:id/roles` | Replace someone else's roles. Needs `users:manage-roles` |
+| Endpoint                    | Purpose                                                |
+| --------------------------- | ------------------------------------------------------ |
+| `POST /auth/register`       | Create a customer account and sign in                  |
+| `POST /auth/login`          | Sign in with email and password                        |
+| `POST /auth/send-otp`       | Text a code to a phone                                 |
+| `POST /auth/verify-otp`     | Sign in with the code. Creates a customer on first use |
+| `POST /auth/refresh`        | New access token, using the refresh cookie             |
+| `POST /auth/logout`         | End this session                                       |
+| `GET`, `PATCH /auth/me`     | Read the signed-in user, or change the name            |
+| `PUT /auth/me/phone`        | Set the phone number, proved by a code                 |
+| `GET /auth/sessions`        | Everywhere you are signed in                           |
+| `DELETE /auth/sessions/:id` | Sign out one of them                                   |
 
 | Limit                       | Allowance                                             |
 | --------------------------- | ----------------------------------------------------- |
@@ -232,8 +230,74 @@ send `uploadId` to the endpoint that uses it. Each upload works once, within 15 
 | `PUT /admin/restaurants/:id/documents/:documentId/review`               | `restaurants:review` |
 | `POST /admin/restaurants/:id/documents/:documentId/open`                | `restaurants:review` |
 | `GET`, `POST /admin/cuisines`, `PATCH /:id`                             | `cuisines:manage`    |
-| `GET`, `POST /admin/coupons`, `PATCH /:id`                              | `coupons:manage`     |
-| `GET`, `PUT /admin/charges`                                             | `charges:manage`     |
+
+### Support
+
+For the signed-in person, in the app they use. Someone else's question reads as not found.
+
+| Endpoint                                   | Purpose                                                         |
+| ------------------------------------------ | --------------------------------------------------------------- |
+| `GET`, `POST /support/tickets`, `GET /:id` | Your questions. `POST` can name one of your orders as `orderId` |
+| `POST /support/tickets/:id/messages`       | Write again                                                     |
+| `POST /support/tickets/:id/read`           | Mark the answer as read                                         |
+
+### Restaurant money
+
+| Endpoint                              | Purpose                                          |
+| ------------------------------------- | ------------------------------------------------ |
+| `GET /restaurant/account`             | What is not settled yet, and the commission rate |
+| `GET /restaurant/settlements`, `/:id` | Settlements, and the orders in one               |
+| `GET /restaurant/analytics`           | Sales and earnings between `from` and `to`       |
+
+### Administration
+
+Lists answer with `items`, `total`, `page` and `pageSize`, and take `page`, `pageSize`, `search` and
+filters. Days are Indian calendar days, such as `2026-12-24`, both included. Sent without the permission
+in the last column, a request gets 403.
+
+| Endpoint                                             | Purpose                                                          | Permission           |
+| ---------------------------------------------------- | ---------------------------------------------------------------- | -------------------- |
+| `GET /admin/dashboard`                               | Today, and what waits. Parts you may not see are left out        | Any staff permission |
+| `GET /admin/analytics`                               | Activity by day, the best restaurants                            | `reports:read`       |
+| `GET /admin/finance`                                 | The money report and its checks                                  | `reports:read`       |
+| `GET /admin/exports/:name`                           | CSV: `orders`, `payments`, `refunds`, `settlements`, `transfers` | `reports:read`       |
+| `GET /admin/orders`, `/:id`                          | Every order                                                      | `orders:read`        |
+| `POST /admin/orders/:id/cancel`                      | Stop it before it is collected, and refund                       | `orders:manage`      |
+| `POST /admin/orders/:id/release-partner`             | Take it from its partner and ask another                         | `orders:manage`      |
+| `POST /admin/orders/:id/finish`                      | Say what became of a collected order                             | `orders:manage`      |
+| `GET /admin/users`, `/:id`                           | Accounts                                                         | `users:read`         |
+| `POST /admin/users/:id/suspend`, `reinstate`         | Close an account, or open it again                               | `users:suspend`      |
+| `PUT /admin/users/:id/roles`                         | Replace someone else's roles                                     | `users:manage-roles` |
+| `GET /admin/permissions`, `PUT /:role`               | What staff roles may do                                          | `permissions:manage` |
+| `GET /admin/audit-log`                               | Who changed what                                                 | `audit:read`         |
+| `GET /admin/branches`                                | Every branch                                                     | `restaurants:read`   |
+| `PUT /admin/branches/:id/accepting-orders`           | Pause a branch, or let it go on                                  | `restaurants:review` |
+| `GET /admin/reviews`, `POST /:id/hide`, `show`       | Reviews                                                          | `reviews:moderate`   |
+| `GET /admin/commissions`                             | What each delivered order earned                                 | `settlements:read`   |
+| `GET /admin/settlements`, `/:id`, `/due?until=`      | Settlements, and who is owed what                                | `settlements:read`   |
+| `POST /admin/settlements`, `/:id/pay`, `/:id/cancel` | Work them out, record a payment, or give one up                  | `settlements:manage` |
+| `POST /admin/restaurants/:id/adjustments`            | Correct what a restaurant is owed                                | `settlements:manage` |
+| `GET /admin/partner-balances`                        | What partners owe or are owed                                    | `settlements:read`   |
+| `POST /admin/delivery-partners/:id/transfers`        | Record money that changed hands                                  | `settlements:manage` |
+| `GET /admin/support/tickets`, `/:id`, `PATCH /:id`   | Questions, who has each, and whether it is resolved              | `support:work`       |
+| `POST /admin/support/tickets/:id/messages`           | Answer, or leave a note for staff with `isInternal`              | `support:work`       |
+| `GET`, `POST /admin/coupons`, `PATCH /:id`           | Coupons                                                          | `coupons:manage`     |
+| `GET`, `PUT /admin/charges`, `/commission-settings`  | Fees and taxes, and the usual commission                         | `charges:manage`     |
+| `GET /admin/commission-rates`                        | Restaurants, and their own rates                                 | `charges:manage`     |
+| `PUT /admin/restaurants/:id/commission`              | Give one its own rate, or `null` for the usual one               | `charges:manage`     |
+
+Adjustments and transfers carry an `id`, a UUID made once for each: send the same one when retrying.
+
+| Error                                  | Meaning                                                               |
+| -------------------------------------- | --------------------------------------------------------------------- |
+| `OWN_ACCOUNT`, `OWN_ROLES`             | Nobody can do this to themselves                                      |
+| `IS_ADMIN`, `IS_STAFF`                 | Take the administrator role away first, or ask an administrator       |
+| `NOT_ACCEPTED`, `NOT_ON_THE_WAY`       | The delivery is not at the step this needs                            |
+| `DAY_NOT_OVER`                         | Settle up to yesterday at the latest                                  |
+| `NOTHING_DUE`, `SETTLEMENT_CLOSED`     | Nothing to settle, or it was paid or given up already                 |
+| `ADJUSTMENT_EXISTS`, `TRANSFER_EXISTS` | The id was used for a different amount                                |
+| `TRANSFER_TOO_LARGE`                   | More than the partner owes or is owed                                 |
+| `TOO_MANY_ROWS`, `TOO_MANY_QUESTIONS`  | Choose fewer days, or wait for answers to the questions that are open |
 
 ## Errors
 

@@ -71,7 +71,7 @@ export const servingRestaurants = (location: LocationQuery, at = new Date()) => 
     FROM best
     CROSS JOIN LATERAL (
       SELECT round(avg(rating), 1)::float8 AS average, count(*)::int AS count
-      FROM reviews WHERE restaurant_id = best.restaurant_id
+      FROM reviews WHERE restaurant_id = best.restaurant_id AND hidden_at IS NULL
     ) AS review
     CROSS JOIN LATERAL (
       SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY price_paise) AS price,

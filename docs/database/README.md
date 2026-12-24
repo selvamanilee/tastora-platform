@@ -43,6 +43,13 @@ Tables arrive with the phase that uses them.
 | `delivery_locations`                                            | The way of an order being delivered. Deleted after seven days              |
 | `delivery_settings`                                             | What a trip pays. Always exactly one row                                   |
 | `reconciliation_runs`, `reconciliation_issues`                  | Daily comparisons with Razorpay, and what did not match                    |
+| `role_permissions`                                              | What each staff role may do. A migration sets the start                    |
+| `commission_settings`                                           | The usual commission. Always exactly one row                               |
+| `commissions`                                                   | What a delivered order earned Tastora and the restaurant. Cannot change    |
+| `restaurant_adjustments`                                        | Corrections to what a restaurant is owed. Cannot change                    |
+| `settlements`, `settlement_items`                               | Payments to restaurants, and what each one covers                          |
+| `partner_transfers`                                             | Money that changed hands between Tastora and a delivery partner            |
+| `support_tickets`, `support_messages`                           | Questions, answers, and notes between staff                                |
 
 ## Areas and PIN codes
 

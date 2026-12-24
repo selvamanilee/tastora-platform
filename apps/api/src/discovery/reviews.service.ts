@@ -15,15 +15,16 @@ export class ReviewsService {
 
   async list(restaurantId: string, { page, pageSize }: ReviewPageQuery): Promise<Page<Review>> {
     await this.findRestaurant(restaurantId);
+    const where = { restaurantId, hiddenAt: null };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.review.findMany({
-        where: { restaurantId },
+        where,
         include: withAuthor,
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
-      this.prisma.review.count({ where: { restaurantId } }),
+      this.prisma.review.count({ where }),
     ]);
     return { items: rows.map(toReview), page, pageSize, total };
   }
@@ -35,6 +36,7 @@ export class ReviewsService {
     });
     return {
       review: review && toReview(review),
+      hiddenReason: review?.hiddenReason ?? null,
       canReview: review !== null || (await this.hasEaten(userId, restaurantId)),
     };
   }
@@ -62,7 +64,8 @@ export class ReviewsService {
       update: input,
       include: withAuthor,
     });
-    return { review: toReview(review), canReview: true };
+    // Changing the words does not bring back a review that staff hid.
+    return { review: toReview(review), hiddenReason: review.hiddenReason, canReview: true };
   }
 
   async remove(userId: string, restaurantId: string): Promise<void> {

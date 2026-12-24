@@ -20,6 +20,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { lockOrder, OrderStatusService } from '../ordering/order-status.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { notFound } from '../restaurants/restaurant-access.service';
+import { PartnerAccountsService } from './accounts.service';
 import { jobParts, toJob } from './job-view';
 import { lockPartner, partnerOf } from './partner-access';
 
@@ -44,6 +45,7 @@ export class DeliveryJobsService {
     private readonly status: OrderStatusService,
     private readonly limiter: AttemptLimiter,
     private readonly realtime: RealtimeGateway,
+    private readonly accounts: PartnerAccountsService,
   ) {}
 
   async current(userId: string): Promise<CurrentJob> {
@@ -253,6 +255,7 @@ export class DeliveryJobsService {
       today: await this.earned(id, today),
       thisWeek: await this.earned(id, startOfWeek(today)),
       allTime: await this.earned(id),
+      account: await this.accounts.get(id),
     };
   }
 

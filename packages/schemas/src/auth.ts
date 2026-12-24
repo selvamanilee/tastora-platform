@@ -6,10 +6,12 @@ import {
   type Page,
   PERMISSIONS,
   ROLES,
+  USER_STATUSES,
   type SessionInfo,
   type UserSummary,
 } from '@tastora/types';
 import { z } from 'zod';
+import { pageFields, pageOf, searchField } from './fields';
 
 // --- Fields ---
 
@@ -60,9 +62,10 @@ export const verifyOtpSchema = z.strictObject({ phone: phoneSchema, code: otpCod
 export const updateProfileSchema = z.strictObject({ name: nameSchema });
 
 export const userListQuerySchema = z.strictObject({
-  search: z.string().trim().max(100).default(''),
-  page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  search: searchField,
+  role: z.enum(ROLES).optional(),
+  status: z.enum(USER_STATUSES).optional(),
+  ...pageFields,
 });
 
 export const setRolesSchema = z.strictObject({
@@ -117,14 +120,9 @@ export const userSummarySchema = z.object({
   name: z.string().nullable(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
-  status: z.enum(['active', 'suspended']),
+  status: z.enum(USER_STATUSES),
   roles: z.array(z.enum(ROLES)),
   createdAt: z.iso.datetime(),
 }) satisfies z.ZodType<UserSummary>;
 
-export const userPageSchema = z.object({
-  items: z.array(userSummarySchema),
-  page: z.number(),
-  pageSize: z.number(),
-  total: z.number(),
-}) satisfies z.ZodType<Page<UserSummary>>;
+export const userPageSchema = pageOf(userSummarySchema) satisfies z.ZodType<Page<UserSummary>>;

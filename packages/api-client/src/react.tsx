@@ -5,14 +5,17 @@ import {
   type AdminPaymentListQuery,
   type AdminRefundListQuery,
   type AdminRestaurantListQuery,
+  type DayRangeInput,
   type DeliveryHistoryQuery,
   type DishSearchQuery,
   type LocationQuery,
   MIN_SEARCH_LENGTH,
   type OrderListQuery,
+  type OwnSettlementListQuery,
   type ReconciliationListQuery,
   type RestaurantListQuery,
   type RestaurantOrderListQuery,
+  type TicketListQuery,
   type UserListQuery,
 } from '@tastora/schemas';
 import {
@@ -455,11 +458,61 @@ export function useReadNotifications() {
   };
 }
 
-export function useCoupons() {
+/** What the signed-in person asked support in this app. */
+export function useTickets(query: TicketListQuery) {
   const { client } = useApi();
   return useQuery({
-    queryKey: ['admin-coupons'],
-    queryFn: ({ signal }) => client.listCoupons(signal),
+    queryKey: ['tickets', 'list', query],
+    queryFn: ({ signal }) => client.listTickets(query, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+export function useTicket(id: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['tickets', 'one', id],
+    queryFn: ({ signal }) => client.getTicket(id, signal),
+    refetchInterval: ORDERS_REFRESH_MS,
+    staleTime: 0,
+  });
+}
+
+export function useRestaurantAccount() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['restaurant-account'],
+    queryFn: ({ signal }) => client.getRestaurantAccount(signal),
+    staleTime: 0,
+  });
+}
+
+export function useRestaurantAnalytics(range: DayRangeInput) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['restaurant-analytics', range],
+    queryFn: ({ signal }) => client.getRestaurantAnalytics(range, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+export function useOwnSettlements(query: OwnSettlementListQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['own-settlements', 'list', query],
+    queryFn: ({ signal }) => client.listOwnSettlements(query, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+export function useOwnSettlement(id: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['own-settlements', 'one', id],
+    queryFn: ({ signal }) => client.getOwnSettlement(id, signal),
   });
 }
 
@@ -625,15 +678,24 @@ export function useAdminCuisines() {
 
 type QueryKey =
   | 'addresses'
+  | 'admin-branches'
   | 'admin-charges'
+  | 'admin-commission'
   | 'admin-coupons'
   | 'admin-cuisines'
+  | 'admin-dashboard'
   | 'admin-delivery-partners'
   | 'admin-delivery-pay'
+  | 'admin-orders'
+  | 'admin-partner-balances'
   | 'admin-payment-settings'
   | 'admin-payments'
   | 'admin-reconciliations'
+  | 'admin-permissions'
   | 'admin-restaurants'
+  | 'admin-reviews'
+  | 'admin-settlements'
+  | 'admin-tickets'
   | 'branches'
   | 'cart'
   | 'deliveries'
@@ -652,6 +714,7 @@ type QueryKey =
   | 'restaurants'
   | 'reviews'
   | 'sessions'
+  | 'tickets'
   | 'users';
 
 /** Re-reads everything whose key starts with one of `keys`. */

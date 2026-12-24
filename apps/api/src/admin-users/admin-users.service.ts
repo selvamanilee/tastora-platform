@@ -1,23 +1,38 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { UserListQuery } from '@tastora/schemas';
-import type { Page, Role, UserSummary } from '@tastora/types';
+import {
+  type AdminUser,
+  APP_ROLES,
+  type CurrentUser,
+  type Page,
+  type Role,
+  type UserStatus,
+  type UserSummary,
+} from '@tastora/types';
 import { roleNames, type UserWithRoles, withRoles } from '../auth/user-view';
 import { ApiException } from '../common/api-exception';
+import { recordAudit } from '../common/audit';
+import { matchingPerson } from '../common/search';
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
+import { summaryParts, toOrderSummary } from '../orders/admin-order-views';
+import { notFound } from '../restaurants/restaurant-access.service';
 
 /** Any constant works, as long as nothing else uses it. */
 const ROLE_CHANGE_LOCK = 7_201;
+const LATEST_ORDERS = 10;
 
 @Injectable()
 export class AdminUsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list({ search, page, pageSize }: UserListQuery): Promise<Page<UserSummary>> {
-    const contains = { contains: search, mode: 'insensitive' as const };
-    const where: Prisma.UserWhereInput = search
-      ? { OR: [{ name: contains }, { email: contains }, { phone: contains }] }
-      : {};
+  async list(query: UserListQuery): Promise<Page<UserSummary>> {
+    const { search, role, status, page, pageSize } = query;
+    const where: Prisma.UserWhereInput = {
+      status,
+      ...(role && { roles: { some: { role: { name: role } } } }),
+      ...(search && matchingPerson(search)),
+    };
     const [users, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
         where,
@@ -29,6 +44,92 @@ export class AdminUsersService {
       this.prisma.user.count({ where }),
     ]);
     return { items: users.map(toSummary), page, pageSize, total };
+  }
+
+  async get(id: string): Promise<AdminUser> {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      include: {
+        ...withRoles,
+        restaurant: { select: { id: true, name: true, status: true } },
+        deliveryPartner: { select: { id: true } },
+        orders: { include: summaryParts, orderBy: { createdAt: 'desc' }, take: LATEST_ORDERS },
+        _count: { select: { tickets: { where: { status: { not: 'resolved' } } } } },
+      },
+    });
+    if (!user) throw notFound('User');
+    const [placed, delivered] = await this.prisma.$transaction([
+      this.prisma.order.count({ where: { customerId: id, placedAt: { not: null } } }),
+      this.prisma.order.aggregate({
+        where: { customerId: id, status: 'delivered' },
+        _count: true,
+        _sum: { totalPaise: true },
+      }),
+    ]);
+    return {
+      ...toSummary(user),
+      statusReason: user.statusReason,
+      orders: {
+        placed,
+        delivered: delivered._count,
+        spentPaise: delivered._sum.totalPaise ?? 0,
+        latest: user.orders.map(toOrderSummary),
+      },
+      restaurant: user.restaurant,
+      deliveryPartnerId: user.deliveryPartner?.id ?? null,
+      openTickets: user._count.tickets,
+    };
+  }
+
+  /** Takes effect at once: every request looks at the status of the account. */
+  async setStatus(
+    actor: CurrentUser,
+    id: string,
+    status: UserStatus,
+    reason: string | null = null,
+  ): Promise<AdminUser> {
+    const refuse = (code: string, message: string) =>
+      new ApiException(HttpStatus.FORBIDDEN, code, message);
+    if (actor.id === id) throw refuse('OWN_ACCOUNT', 'You can’t suspend your own account.');
+    await this.prisma.$transaction(async (tx) => {
+      // Shared with role changes, so that nobody becomes an administrator meanwhile.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ROLE_CHANGE_LOCK})`;
+      const user = await tx.user.findUnique({ where: { id }, include: withRoles });
+      if (!user) throw notFound('User');
+      if (user.status === status) return;
+      const roles = roleNames(user);
+      if (roles.includes('admin')) {
+        throw refuse(
+          'IS_ADMIN',
+          'Administrators can’t be suspended. Take away the administrator role first.',
+        );
+      }
+      if (roles.some((role) => APP_ROLES.admin.includes(role)) && !actor.roles.includes('admin')) {
+        throw refuse('IS_STAFF', 'Only an administrator can do this to someone who works here.');
+      }
+      await tx.user.update({ where: { id }, data: { status, statusReason: reason } });
+      if (status === 'suspended') {
+        const at = new Date();
+        await tx.session.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: at },
+        });
+        await tx.deliveryPartner.updateMany({ where: { userId: id }, data: { isOnline: false } });
+        // Someone else collects it. What is already on its way still has to arrive.
+        await tx.deliveryAssignment.updateMany({
+          where: { partner: { userId: id }, status: { in: ['offered', 'accepted'] } },
+          data: { status: 'released', endedAt: at },
+        });
+      }
+      await recordAudit(tx, {
+        actorId: actor.id,
+        action: status === 'suspended' ? 'user.suspended' : 'user.reinstated',
+        entityType: 'user',
+        entityId: id,
+        details: reason ? { reason } : {},
+      });
+    });
+    return this.get(id);
   }
 
   async setRoles(actorId: string, userId: string, roles: Role[]): Promise<UserSummary> {
