@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { ApiErrorBody } from '@tastora/types';
 import type { Request, Response } from 'express';
+import { ApiException } from './api-exception';
 
 /** Gives every error the same body and keeps internal details out of responses. */
 @Catch()
@@ -46,11 +47,9 @@ function describe(exception: unknown, status: number): Omit<ApiErrorBody['error'
       : { code, message: 'The request could not be read.' };
   }
 
-  const body = exception.getResponse();
-  const message = typeof body === 'object' && 'message' in body ? body.message : undefined;
-  // ValidationPipe reports one message per failed rule.
-  if (Array.isArray(message)) {
-    return { code, message: 'Some fields need attention.', details: message.map(String) };
+  if (exception instanceof ApiException) {
+    const { message, details } = exception;
+    return { code: exception.code, message, ...(details && { details }) };
   }
   return { code, message: exception.message };
 }

@@ -25,11 +25,35 @@ const serverEnvSchema = z.object({
   REDIS_URL: urlWithProtocol('redis:', 'rediss:'),
 });
 
-const apiEnvSchema = serverEnvSchema.extend({
-  API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  DATABASE_URL: urlWithProtocol('postgresql:', 'postgres:'),
-  CORS_ORIGINS: originList,
-});
+/** Marks the example secret in .env.example, which is public and must never protect real accounts. */
+const EXAMPLE_SECRET_PREFIX = 'local-only-';
+
+const apiEnvSchema = serverEnvSchema
+  .extend({
+    API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+    DATABASE_URL: urlWithProtocol('postgresql:', 'postgres:'),
+    CORS_ORIGINS: originList,
+    AUTH_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    /** `console` writes messages to the log and to Redis for tests. */
+    SMS_PROVIDER: z.enum(['disabled', 'console']).default('disabled'),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    if (env.AUTH_SECRET.startsWith(EXAMPLE_SECRET_PREFIX)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_SECRET'],
+        message: 'must not be the example value in production',
+      });
+    }
+    if (env.SMS_PROVIDER === 'console') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMS_PROVIDER'],
+        message: 'must not be `console` in production: it would write sign-in codes to the log',
+      });
+    }
+  });
 
 export type WorkerEnv = z.infer<typeof serverEnvSchema>;
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

@@ -2,8 +2,8 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 1 of 12 (foundation).** The four web apps, API, worker and local infrastructure run
-and talk to each other. There are no accounts, restaurants or orders yet.
+**Status: Phase 2 of 12 (accounts).** People can register, sign in by email or phone, and manage their
+sessions. Administrators can manage roles. There are no restaurants or orders yet.
 
 | App                   | Port | What it is                      |
 | --------------------- | ---- | ------------------------------- |
@@ -27,6 +27,16 @@ pnpm db:migrate
 pnpm db:seed
 pnpm dev           # every app, the API and the worker, with reload
 ```
+
+### Make yourself an administrator
+
+Register in the customer app, then:
+
+```bash
+pnpm --filter api admin:grant you@example.com
+```
+
+Sign in at <http://localhost:3004>. Phone sign-in works locally too: codes appear in the API's log.
 
 Start one app with `pnpm turbo run dev --filter=customer-web`. The API documentation is at
 <http://localhost:3001/api/docs>.

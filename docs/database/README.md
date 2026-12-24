@@ -15,5 +15,11 @@ pnpm --filter api prisma migrate dev --name describe_the_change
 - Money is integer paise.
 - Seeds must be safe to run repeatedly and must not overwrite edits.
 
-Phase 1 contains one table, `cuisines`, which proves the path from migration to browser. Other tables
-arrive with the phase that uses them.
+Tables arrive with the phase that uses them.
+
+| Tables                         | Purpose                                                         |
+| ------------------------------ | --------------------------------------------------------------- |
+| `cuisines`                     | Reference data                                                  |
+| `users`, `roles`, `user_roles` | Accounts. The six roles are inserted by a migration             |
+| `sessions`, `refresh_tokens`   | Signed-in devices and their single-use tokens, stored as hashes |
+| `audit_logs`                   | Who changed what. Append-only. No actor means the command line  |

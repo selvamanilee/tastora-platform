@@ -4,10 +4,12 @@
   "globalEnv": ["NODE_ENV", "NEXT_PUBLIC_API_URL", "VERCEL"],
   "globalPassThroughEnv": [
     "API_PORT",
+    "AUTH_SECRET",
     "CORS_ORIGINS",
     "DATABASE_URL",
     "LOG_LEVEL",
     "REDIS_URL",
+    "SMS_PROVIDER",
     "TEST_DATABASE_URL",
     "TEST_REDIS_URL"
   ],
@@ -20,10 +22,23 @@
       "dependsOn": ["^build", "generate"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
     },
-    "typecheck": { "dependsOn": ["^build", "generate"] },
-    "lint": { "dependsOn": ["^build", "generate"] },
-    "test": { "dependsOn": ["^build", "generate"] },
-    "test:integration": { "dependsOn": ["^build", "generate"], "cache": false },
-    "dev": { "dependsOn": ["^build", "generate"], "cache": false, "persistent": true }
+    "typecheck": {
+      "dependsOn": ["^build", "generate"]
+    },
+    "lint": {
+      "dependsOn": ["^build", "generate"]
+    },
+    "test": {
+      "dependsOn": ["^build", "generate"]
+    },
+    "test:integration": {
+      "dependsOn": ["^build", "generate"],
+      "cache": false
+    },
+    "dev": {
+      "dependsOn": ["^build", "generate"],
+      "cache": false,
+      "persistent": true
+    }
   }
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Tastora',
+  title: { default: 'Tastora', template: '%s | Tastora' },
   description: 'Order food from restaurants near you.',
 };
 
@@ -12,7 +12,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-IN">
       <body>
-        <ApiProvider baseUrl={process.env.NEXT_PUBLIC_API_URL!}>{children}</ApiProvider>
+        <ApiProvider app="customer" baseUrl={process.env.NEXT_PUBLIC_API_URL!}>
+          {children}
+        </ApiProvider>
       </body>
     </html>
   );

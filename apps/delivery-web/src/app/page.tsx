@@ -6,7 +6,8 @@ export default function HomePage() {
       product="Delivery"
       tone="kokum"
       headline="Pick up. Drop&nbsp;off. Get&nbsp;paid."
-      description="Delivery partners will accept jobs, find their way and see their earnings here. Registration isn’t open yet."
+      description="Create your account now. You’ll be able to register as a delivery partner here soon, then accept jobs, find your way and see your earnings."
+      signedInMessage="Your account is ready. Delivery partner registration opens here soon."
     />
   );
 }

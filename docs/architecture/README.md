@@ -42,8 +42,37 @@ key that lives for 30. A timer would show a live process; this shows that jobs a
 **Zustand is not installed yet.** TanStack Query covers server data. Zustand arrives with the first
 real client state, the cart, in Phase 5.
 
+**Zod checks requests, not class-validator.** The forms and the API apply the same schemas from
+`@tastora/schemas`, and the OpenAPI documents are generated from them.
+
+## Accounts and access
+
+- **Closed by default.** Every endpoint needs a signed-in user unless marked `@Public()`. Use
+  `@RequirePermission()` for anything more. Permissions are listed in `packages/types/src/auth.ts`.
+- **Roles are given, never taken.** Registration always creates a `customer`, whichever app it is
+  done in. An administrator grants other roles, and nobody can change their own. Onboarding will
+  grant the partner and delivery roles in Phases 3 and 8.
+- **A session belongs to one app.** Only that app's roles count in it. An administrator's session in
+  the customer app has no administrator rights.
+- **Access tokens** are JWTs that last 15 minutes and are kept in memory. The API also reads the
+  session on every request, so signing out, suspension and role changes work at once. The cost is
+  one indexed query per request.
+- **Refresh tokens** are random, stored only as hashes, and sent in an `HttpOnly`, `SameSite=Strict`
+  cookie. Each works once. Replaying an old one ends the session, except within 30 seconds, which
+  covers a lost response or a second tab. Sessions end after 30 days unused, or 12 hours for admin.
+- **CSRF** is blocked by the mandatory `x-tastora-app` header, which other sites cannot send.
+- **Passwords** use Argon2id with OWASP's settings. **Codes** are stored as keyed hashes, last five
+  minutes, and stop working after five wrong guesses.
+- Pages are guarded in the browser with `<RequireAuth>`. That is for convenience; the API protects
+  the data.
+
 ## Known limits
 
-- Rate limits are counted in each API process. Move them to Redis before running more than one.
+- There is no email provider, so email addresses are not verified and a forgotten password cannot be
+  reset. People with a linked phone can still sign in with a code.
+
+- The general request limit is counted in each API process. Move it to Redis before running more than
+  one. Sign-in and code limits are already in Redis.
 - Socket.IO has no Redis adapter yet, for the same reason. It is planned for Phase 10.
-- Socket.IO connections are anonymous until Phase 2, so they must not carry personal data.
+- Socket.IO connections are still anonymous, so they must not carry personal data. Signed-in
+  connections arrive with order updates.

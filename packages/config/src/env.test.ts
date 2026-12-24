@@ -4,6 +4,7 @@ const valid = {
   DATABASE_URL: 'postgresql://user:hunter2@localhost:5432/tastora',
   REDIS_URL: 'redis://localhost:6379',
   CORS_ORIGINS: 'http://localhost:3000, https://partner.tastora.in',
+  AUTH_SECRET: 'x'.repeat(32),
 };
 
 describe('parseApiEnv', () => {
@@ -31,5 +32,14 @@ describe('parseApiEnv', () => {
 
   it.each(['*', 'https://tastora.in/', 'tastora.in', ''])('rejects the origin list %p', (value) => {
     expect(() => parseApiEnv({ ...valid, CORS_ORIGINS: value })).toThrow(/CORS_ORIGINS/);
+  });
+
+  it('refuses development-only settings in production', () => {
+    const production = { ...valid, NODE_ENV: 'production' };
+    expect(() => parseApiEnv(production)).not.toThrow();
+    expect(() => parseApiEnv({ ...production, SMS_PROVIDER: 'console' })).toThrow(/SMS_PROVIDER/);
+    expect(() =>
+      parseApiEnv({ ...production, AUTH_SECRET: 'local-only-secret-from-the-example-file' }),
+    ).toThrow(/AUTH_SECRET/);
   });
 });

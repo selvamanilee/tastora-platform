@@ -1,16 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { CUSTOMER, expectNoSidewaysScroll, PARTNER } from './support';
 
-const CUSTOMER = 'http://localhost:3000';
 const PORTALS = [
-  { name: 'Partner', url: 'http://localhost:3002' },
+  { name: 'Partner', url: PARTNER },
   { name: 'Delivery', url: 'http://localhost:3003' },
-  { name: 'Admin', url: 'http://localhost:3004' },
 ];
-
-const expectNoSidewaysScroll = async (page: Page) =>
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
-  ).toBeLessThanOrEqual(0);
 
 test('customer home shows the cuisines stored in the database', async ({ page, request }) => {
   const response = await request.get('http://localhost:3001/api/v1/cuisines');

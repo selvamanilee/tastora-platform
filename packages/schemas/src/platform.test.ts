@@ -1,4 +1,4 @@
-import { cuisineSchema, platformStatusSchema } from './index';
+import { cuisineSchema, platformStatusSchema } from './platform';
 
 describe('response schemas', () => {
   it('accepts a cuisine and drops fields that are not part of the contract', () => {

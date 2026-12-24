@@ -1,12 +1,13 @@
-import { Wordmark } from '@tastora/ui';
+import { AccountLink, Wordmark } from '@tastora/ui';
 import { CuisineThali } from '@/components/cuisine-thali';
 
 export default function HomePage() {
   return (
     <div className="flex min-h-svh flex-col bg-turmeric">
-      <header className="px-5 pt-6 sm:px-10">
-        <div className="mx-auto max-w-6xl">
+      <header className="px-5 pt-5 sm:px-10">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <Wordmark />
+          <AccountLink />
         </div>
       </header>
       <main className="flex flex-1 items-center overflow-hidden px-5 py-10 sm:px-10">

@@ -1,0 +1,96 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Type } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { authResultSchema } from '@tastora/schemas';
+import { APP_HEADER, type AppName, type AuthResult, type Role } from '@tastora/types';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { RedisService } from '../src/cache/redis.service';
+import { configureApp } from '../src/configure-app';
+import { PrismaService } from '../src/database/prisma.service';
+import { SmsSender } from '../src/sms/sms.module';
+
+export const PASSWORD = 'correct horse battery';
+
+class FakeSms extends SmsSender {
+  readonly messages: { phone: string; message: string }[] = [];
+
+  async send(phone: string, message: string): Promise<void> {
+    this.messages.push({ phone, message });
+  }
+
+  lastCode(): string {
+    const code = /\d{6}/.exec(this.messages.at(-1)?.message ?? '')?.[0];
+    if (!code) throw new Error('No code was sent');
+    return code;
+  }
+}
+
+export async function startApp(extraModules: Type[] = []) {
+  const sms = new FakeSms();
+  const module = await Test.createTestingModule({ imports: [AppModule, ...extraModules] })
+    .overrideProvider(SmsSender)
+    .useValue(sms)
+    .compile();
+  const app = module.createNestApplication<NestExpressApplication>();
+  configureApp(app);
+  await app.listen(0);
+  const prisma = app.get(PrismaService);
+  const redis = app.get(RedisService);
+
+  /** Removes accounts and counters. Roles stay: a migration creates them. */
+  async function reset(): Promise<void> {
+    await prisma.auditLog.deleteMany();
+    await prisma.user.deleteMany();
+    await redis.flushdb();
+  }
+
+  async function giveRoles(userId: string, roles: Role[]): Promise<void> {
+    const rows = await prisma.role.findMany({ where: { name: { in: roles } } });
+    await prisma.userRole.createMany({ data: rows.map((role) => ({ userId, roleId: role.id })) });
+  }
+
+  return { app, prisma, redis, sms, reset, giveRoles, client: clientFactory(app) };
+}
+
+let nextAddress = 0;
+
+/** A browser: keeps cookies, and has its own address so that rate limits don't cross tests. */
+function clientFactory(app: NestExpressApplication) {
+  return (appName: AppName = 'customer') => {
+    const agent = request.agent(app.getHttpServer());
+    const address = `198.51.100.${(nextAddress = (nextAddress + 1) % 250)}`;
+    let accessToken: string | undefined;
+
+    const send = (
+      method: 'get' | 'post' | 'put' | 'patch' | 'delete',
+      path: string,
+      body?: object,
+    ) => {
+      const pending = agent[method](`/api/v1${path}`)
+        .set(APP_HEADER, appName)
+        .set('x-forwarded-for', address);
+      if (accessToken) pending.set('authorization', `Bearer ${accessToken}`);
+      return body ? pending.send(body) : pending;
+    };
+    /** Sends a request that must sign in, and uses its token from then on. */
+    const signIn = async (path: string, body?: object): Promise<AuthResult> => {
+      const response = await send('post', path, body);
+      if (response.status >= 300) throw new Error(`${path}: ${response.status} ${response.text}`);
+      const result = authResultSchema.parse(response.body);
+      accessToken = result.accessToken;
+      return result;
+    };
+
+    return {
+      send,
+      signIn,
+      register: (email: string, name = 'Asha') =>
+        signIn('/auth/register', { name, email, password: PASSWORD }),
+      login: (email: string) => signIn('/auth/login', { email, password: PASSWORD }),
+      useToken: (token: string | undefined) => {
+        accessToken = token;
+      },
+    };
+  };
+}

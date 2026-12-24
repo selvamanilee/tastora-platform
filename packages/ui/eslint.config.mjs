@@ -1,1 +1,1 @@
-export { default } from '@tastora/eslint-config/base';
+export { default } from '@tastora/eslint-config/react';

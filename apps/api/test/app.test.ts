@@ -1,18 +1,18 @@
 import type { AddressInfo } from 'node:net';
 import { Controller, Get, Module } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
 import { apiErrorSchema, cuisineListSchema, platformStatusSchema } from '@tastora/schemas';
 import { WORKER_HEARTBEAT_KEY } from '@tastora/types';
 import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
 import { RedisService } from '../src/cache/redis.service';
-import { configureApp } from '../src/configure-app';
+import { Public } from '../src/auth/access.decorators';
 import { PrismaService } from '../src/database/prisma.service';
+import { startApp } from './support';
 
 const ALLOWED_ORIGIN = 'http://localhost:3000';
 
+@Public()
 @Controller('test-only')
 class FailingController {
   @Get('crash')
@@ -31,12 +31,7 @@ describe('API', () => {
   let port: number;
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({
-      imports: [AppModule, FailingModule],
-    }).compile();
-    app = module.createNestApplication<NestExpressApplication>();
-    configureApp(app);
-    await app.listen(0);
+    ({ app } = await startApp([FailingModule]));
     port = (app.getHttpServer().address() as AddressInfo).port;
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);

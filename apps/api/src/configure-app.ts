@@ -1,6 +1,6 @@
-import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { ENV, type Env } from './config/config.module';
@@ -15,15 +15,13 @@ export function configureApp(app: NestExpressApplication): Env {
   // Loopback and private peers only: a direct client cannot spoof X-Forwarded-For.
   app.set('trust proxy', 'loopback, linklocal, uniquelocal');
   app.use(helmet());
+  app.use(cookieParser());
   app.enableCors({
     origin: env.CORS_ORIGINS,
     credentials: true,
     exposedHeaders: ['x-request-id'],
   });
   app.setGlobalPrefix('api/v1');
-  app.useGlobalPipes(
-    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
-  );
   app.useWebSocketAdapter(new SocketIoAdapter(app, env.CORS_ORIGINS));
   app.enableShutdownHooks();
 

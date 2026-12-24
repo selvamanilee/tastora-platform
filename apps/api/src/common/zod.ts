@@ -1,0 +1,55 @@
+import {
+  applyDecorators,
+  createParamDecorator,
+  type ExecutionContext,
+  HttpStatus,
+  type PipeTransform,
+} from '@nestjs/common';
+import { ApiBody, ApiResponse } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { ApiException } from './api-exception';
+
+type OpenApiSchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>['schema'];
+
+const toOpenApi = (schema: z.ZodType, io: 'input' | 'output') =>
+  z.toJSONSchema(schema, { target: 'openapi-3.0', io, unrepresentable: 'any' }) as OpenApiSchema;
+
+class ZodPipe<T> implements PipeTransform<unknown, T> {
+  constructor(private readonly schema: z.ZodType<T>) {}
+
+  transform(value: unknown): T {
+    const result = this.schema.safeParse(value);
+    if (result.success) return result.data;
+    throw new ApiException(
+      HttpStatus.BAD_REQUEST,
+      'INVALID_INPUT',
+      'Some fields need attention.',
+      result.error.issues.map((i) =>
+        i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message,
+      ),
+    );
+  }
+}
+
+const RawBody = createParamDecorator(
+  (_: unknown, context: ExecutionContext) =>
+    context.switchToHttp().getRequest<Request>().body ?? {},
+);
+const RawQuery = createParamDecorator(
+  (_: unknown, context: ExecutionContext) => context.switchToHttp().getRequest<Request>().query,
+);
+
+/** The request body, checked against a schema from `@tastora/schemas`. */
+export const ValidBody = <T>(schema: z.ZodType<T>) => RawBody(new ZodPipe(schema));
+export const ValidQuery = <T>(schema: z.ZodType<T>) => RawQuery(new ZodPipe(schema));
+
+/** Documents an endpoint from the same schemas that validate it. */
+export function ApiContract({ body, response }: { body?: z.ZodType; response?: z.ZodType }) {
+  return applyDecorators(
+    ...(body ? [ApiBody({ schema: toOpenApi(body, 'input') })] : []),
+    ...(response
+      ? [ApiResponse({ status: '2XX', schema: toOpenApi(response, 'output'), description: '' })]
+      : []),
+  );
+}

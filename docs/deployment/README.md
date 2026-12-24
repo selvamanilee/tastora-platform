@@ -21,6 +21,24 @@ Compose waits forever.
 Compose uses the defaults in `compose.yaml`. The `pnpm services:up` and `stack:up` scripts also pass
 the root `.env`. The default database password is for local use only.
 
+## Settings that production needs
+
+| Variable       | Notes                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`     | `production`. Cookies are then sent only over HTTPS                                                                                      |
+| `AUTH_SECRET`  | `openssl rand -base64 48`. The API refuses to start with the example. Changing it cancels access tokens and codes; people stay signed in |
+| `SMS_PROVIDER` | `disabled` until a real provider is added in `apps/api/src/sms`. `console` is refused                                                    |
+
+Create the first administrator from a shell on the server, after registering the account:
+
+```bash
+podman exec <api container> node dist/cli/grant-admin.js you@example.com
+```
+
+The API and the web apps must share a parent domain, such as `api.tastora.in` and
+`partner.tastora.in`. The refresh cookie is `SameSite=Strict`, so people cannot stay signed in on
+`*.vercel.app` preview addresses.
+
 ## Web apps on Vercel
 
 Create one project per app with its folder as the root directory, and set `NEXT_PUBLIC_API_URL`. The

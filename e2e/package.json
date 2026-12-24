@@ -12,6 +12,7 @@
     "@tastora/eslint-config": "workspace:*",
     "@tastora/tsconfig": "workspace:*",
     "@types/node": "^22.0.0",
+    "ioredis": "^5.11.1",
     "eslint": "^9.39.5",
     "typescript": "~6.0.3"
   }

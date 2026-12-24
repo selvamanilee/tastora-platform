@@ -2,8 +2,9 @@
 #   podman compose -f infrastructure/podman/compose.yaml up -d --build
 name: tastora
 
-x-backend-env: &backend-env
-  NODE_ENV: production
+x-backend-env:
+  &backend-env # This stack is for local use. It also allows the example secret and console SMS below.
+  NODE_ENV: development
   LOG_LEVEL: ${LOG_LEVEL:-info}
   REDIS_URL: redis://redis:6379
 
@@ -59,6 +60,8 @@ services:
       <<: *backend-env
       API_PORT: '3001'
       DATABASE_URL: *database-url
+      AUTH_SECRET: ${AUTH_SECRET:-local-only-change-me-0123456789abcdef}
+      SMS_PROVIDER: ${SMS_PROVIDER:-console}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:3003,http://localhost:3004}
     ports: ['127.0.0.1:3001:3001']
     depends_on:
