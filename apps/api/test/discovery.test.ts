@@ -420,6 +420,9 @@ describe('places', () => {
     expect(await find('indira')).toEqual(['Indiranagar']);
     expect(await find('indranagar')).toEqual(['Indiranagar']);
     expect(await find('chennai')).toEqual(['Mylapore']);
+    expect(await find('nagar%20bengaluru')).toEqual(['Indiranagar']);
+    expect(await find('mylapore,%20bengaluru')).toEqual(['Mylapore']);
+    expect(await find('%2C%2C')).toEqual([]);
     expect(await find('999999')).toEqual([]);
   });
 

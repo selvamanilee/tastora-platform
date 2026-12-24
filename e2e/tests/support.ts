@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import { Redis } from 'ioredis';
+import { Client } from 'pg';
 
 export const CUSTOMER = 'http://localhost:3000';
 export const PARTNER = 'http://localhost:3002';
@@ -9,6 +10,8 @@ export const ADMIN = 'http://localhost:3004';
 export const PASSWORD = 'correct horse battery';
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+const DATABASE_URL =
+  process.env.DATABASE_URL ?? 'postgresql://tastora:tastora_local@localhost:5432/tastora';
 
 export const uniqueEmail = (name: string) => `${name}-${Date.now()}-${randomInt(1e6)}@example.com`;
 /** Ten digits, as a person would type them. */
@@ -51,6 +54,96 @@ export async function register(page: Page, site: string, name: string, email: st
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('link', { name: 'Your account' })).toBeVisible();
+}
+
+interface TestDish {
+  name: string;
+  foodType: 'veg' | 'egg' | 'non_veg';
+  pricePaise: number;
+  isAvailable?: boolean;
+  /** Name, and what it adds to the price in paise. */
+  variants?: [string, number][];
+  addons?: [string, number][];
+}
+
+/**
+ * Writes an approved restaurant to the database, open all day. The way owners and administrators
+ * get there has its own test. Resolves to its slug.
+ */
+export async function addRestaurant({
+  name,
+  latitude,
+  longitude,
+  cuisine = 'south-indian',
+  isOpen = true,
+  dishes = [{ name: 'Masala dosa', foodType: 'veg', pricePaise: 12000 }],
+}: {
+  name: string;
+  latitude: number;
+  longitude: number;
+  cuisine?: string;
+  isOpen?: boolean;
+  dishes?: TestDish[];
+}): Promise<string> {
+  const slug = name.toLowerCase().replaceAll(' ', '-');
+  const db = new Client({ connectionString: DATABASE_URL });
+  await db.connect();
+  const insert = async (sql: string, values: unknown[]): Promise<string> =>
+    (await db.query<{ id: string }>(`${sql} RETURNING id`, values)).rows[0]!.id;
+  try {
+    await db.query('BEGIN');
+    const owner = await insert('INSERT INTO users (email) VALUES ($1)', [uniqueEmail('owner')]);
+    const restaurant = await insert(
+      `INSERT INTO restaurants (owner_id, name, slug, status, fssai_number)
+       VALUES ($1, $2, $3, 'approved', '12345678901234')`,
+      [owner, name, slug],
+    );
+    await db.query(
+      `INSERT INTO restaurant_cuisines (restaurant_id, cuisine_id)
+       SELECT $1, id FROM cuisines WHERE slug = $2`,
+      [restaurant, cuisine],
+    );
+    const branch = await insert(
+      `INSERT INTO restaurant_branches (restaurant_id, name, phone, address_line, city, state,
+         pincode, latitude, longitude, delivery_radius_meters)
+       VALUES ($1, 'Main', '+919876543210', '1 Main Road', 'Kochi', 'Kerala', '682001', $2, $3, 5000)`,
+      [restaurant, latitude, longitude],
+    );
+    if (isOpen) {
+      await db.query(
+        `INSERT INTO operating_hours (branch_id, day, opens_at, closes_at)
+         SELECT $1, day, 0, 1440 FROM generate_series(0, 6) AS day`,
+        [branch],
+      );
+    }
+    const category = await insert(
+      "INSERT INTO menu_categories (restaurant_id, name) VALUES ($1, 'Mains')",
+      [restaurant],
+    );
+    for (const { variants = [], addons = [], isAvailable = true, ...dish } of dishes) {
+      const item = await insert(
+        `INSERT INTO food_items (restaurant_id, category_id, name, food_type, price_paise, is_available)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [restaurant, category, dish.name, dish.foodType, dish.pricePaise, isAvailable],
+      );
+      for (const [index, [option, paise]] of variants.entries()) {
+        await insert(
+          'INSERT INTO food_variants (food_item_id, name, price_delta_paise, sort_order) VALUES ($1, $2, $3, $4)',
+          [item, option, paise, index],
+        );
+      }
+      for (const [index, [option, paise]] of addons.entries()) {
+        await insert(
+          'INSERT INTO food_addons (food_item_id, name, price_paise, sort_order) VALUES ($1, $2, $3, $4)',
+          [item, option, paise, index],
+        );
+      }
+    }
+    await db.query('COMMIT');
+  } finally {
+    await db.end();
+  }
+  return slug;
 }
 
 export function grantAdmin(email: string): void {

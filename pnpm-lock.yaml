@@ -214,6 +214,9 @@ importers:
       '@tastora/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@tastora/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@tastora/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -425,12 +428,18 @@ importers:
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.8
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
       eslint:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)
       ioredis:
         specifier: ^5.11.1
         version: 5.11.1
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

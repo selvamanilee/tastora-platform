@@ -1,17 +1,13 @@
-import { AccountPage, Wordmark } from '@tastora/ui';
+import { AccountPage } from '@tastora/ui';
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { SiteHeader } from '@/components/site-header';
 
 export const metadata: Metadata = { title: 'Your account' };
 
 export default function Page() {
   return (
     <>
-      <header className="bg-turmeric px-5 py-5 sm:px-10">
-        <Link href="/" className="inline-block rounded-sm">
-          <Wordmark />
-        </Link>
-      </header>
+      <SiteHeader />
       <AccountPage />
     </>
   );

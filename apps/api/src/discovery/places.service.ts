@@ -24,6 +24,7 @@ export class PlacesService {
         SELECT ${FIELDS} FROM places WHERE starts_with(pincode, ${digits})
         ORDER BY pincode, name LIMIT ${MAX_RESULTS}`;
     }
+    if (!/\p{L}/u.test(text)) return [];
     const exact = await this.byName(text, false);
     return exact.length > 0 ? exact : this.byName(text, true);
   }
@@ -41,12 +42,15 @@ export class PlacesService {
   }
 
   private byName(text: string, lenient: boolean): Promise<Place[]> {
-    const name = Prisma.sql`name`;
-    // Someone who types a city wants that city's main areas; the name itself comes first.
+    const described = Prisma.sql`concat_ws(' ', name, district, state)`;
+    // Each word counts, so that “indiranagar bengaluru” finds one of many Indiranagars.
+    const words = lenient ? [text] : text.split(/[\s,]+/).filter(Boolean);
+    const column = lenient ? Prisma.sql`name` : described;
+    const conditions = words.map((word) => textMatches(column, word, lenient));
     return this.prisma.$queryRaw<Place[]>`
       SELECT ${FIELDS} FROM places
-      WHERE ${textMatches(name, text, lenient)} OR ${textMatches(Prisma.sql`district`, text, lenient)}
-      ORDER BY starts_with(lower(name), lower(${text})) DESC,
+      WHERE ${Prisma.join(conditions, ' AND ')}
+      ORDER BY starts_with(lower(name), lower(${words[0] ?? text})) DESC,
         word_similarity(${text}, name) DESC, length(name), pincode
       LIMIT ${MAX_RESULTS}`;
   }

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@tastora/api-client": "workspace:*",
+    "@tastora/schemas": "workspace:*",
     "@tastora/ui": "workspace:*",
     "@tastora/types": "workspace:*",
     "next": "^16.5.3",

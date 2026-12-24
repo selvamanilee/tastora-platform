@@ -39,3 +39,23 @@ export function isOpenAt(hours: OpeningInterval[], holidays: string[], at: Date)
     return overnight && day === yesterday && !isHoliday(1) && minute < closesAt;
   });
 }
+
+/** When a branch next opens, in minutes after midnight, and in how many days. Null if not within a week. */
+export function nextOpening(
+  hours: OpeningInterval[],
+  holidays: string[],
+  at: Date,
+): { inDays: number; day: number; opensAt: number } | null {
+  const local = new Date(at.getTime() + INDIA_OFFSET_MS);
+  const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
+  for (let inDays = 0; inDays <= 7; inDays++) {
+    const date = new Date(local.getTime() + inDays * DAY * 60_000);
+    if (holidays.includes(date.toISOString().slice(0, 10))) continue;
+    const day = date.getUTCDay();
+    const openings = hours
+      .filter((h) => h.day === day && (inDays > 0 || h.opensAt > minute))
+      .map((h) => h.opensAt);
+    if (openings.length > 0) return { inDays, day, opensAt: Math.min(...openings) };
+  }
+  return null;
+}

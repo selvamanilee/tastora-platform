@@ -3,18 +3,7 @@
 import { useCuisines } from '@tastora/api-client/react';
 import type { Cuisine } from '@tastora/types';
 import { Button } from '@tastora/ui';
-
-/** Fill and text colour of each bowl, in serving order. All pairs meet WCAG AA contrast. */
-const BOWLS = [
-  { fill: '#b34a00', text: '#ffffff' }, // sambar
-  { fill: '#0b5d3b', text: '#ffffff' }, // palak
-  { fill: '#7d1842', text: '#ffffff' }, // beetroot
-  { fill: '#f6d56b', text: '#06331f' }, // dal
-  { fill: '#8a2f12', text: '#ffffff' }, // rogan josh
-  { fill: '#fdf6e6', text: '#06331f' }, // curd
-  { fill: '#4b6b14', text: '#ffffff' }, // coriander chutney
-  { fill: '#f3a9b8', text: '#06331f' }, // gulkand
-] as const;
+import { bowlAt } from '@/lib/bowls';
 
 /** More bowls than this and the names no longer fit; the rest are listed under the plate. */
 const MAX_BOWLS = 10;
@@ -61,7 +50,7 @@ function Ring({ items }: { items: (Cuisine | null)[] }) {
     <ul aria-hidden={items[0] === null || undefined}>
       {items.map((cuisine, index) => {
         const angle = (index / items.length) * 2 * Math.PI - Math.PI / 2;
-        const bowl = BOWLS[index % BOWLS.length]!;
+        const bowl = bowlAt(index);
         return (
           <li
             key={cuisine?.id ?? index}

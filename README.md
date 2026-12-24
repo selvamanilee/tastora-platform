@@ -2,9 +2,10 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 3 of 12 (restaurants).** Owners can register a restaurant, add branches, hours, documents
-and a menu, and send it for approval. Administrators review restaurants and manage cuisines. Approved
-restaurants are public through the API; customer pages arrive in Phase 4. There are no orders yet.
+**Status: Phase 4 of 12 (customer application).** Customers choose where they are, then browse, search and
+filter the restaurants that deliver there, read menus, try sizes and extras, keep favourites and write
+reviews. Owners manage their restaurant and menu; administrators approve restaurants. The cart arrives
+in Phase 5, so nothing can be ordered yet.
 
 | App                   | Port | What it is                      |
 | --------------------- | ---- | ------------------------------- |
@@ -29,6 +30,9 @@ pnpm db:seed
 pnpm storage:setup # creates the storage bucket
 pnpm dev           # every app, the API and the worker, with reload
 ```
+
+After pulling a new version, repeat `pnpm install`, the build, `pnpm db:migrate` and `pnpm db:seed`.
+The seed also loads the areas and PIN codes that customers search.
 
 ### Make yourself an administrator
 

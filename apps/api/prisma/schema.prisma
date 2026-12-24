@@ -415,7 +415,6 @@ model Place {
   longitude Float
 
   @@id([pincode, name])
-  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([latitude, longitude])
   @@map("places")
 }

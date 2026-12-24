@@ -43,10 +43,30 @@ Approved restaurants are public. `:id` can be the id or the slug.
 
 | Endpoint                              | Purpose                                              |
 | ------------------------------------- | ---------------------------------------------------- |
-| `GET /restaurants`                    | Approved restaurants, in pages                       |
+| `GET /restaurants`                    | Restaurants, near a point if one is given, in pages  |
 | `GET /restaurants/:id`                | One restaurant, its branches, and which are open now |
 | `GET /restaurants/:id/menu?branchId=` | Its menu, including what is sold out at that branch  |
+| `GET /restaurants/:id/reviews`        | Its reviews, newest first, in pages                  |
+| `GET /search/suggestions`             | Cuisines, restaurants and dishes for a search box    |
+| `GET /search/dishes`                  | Dishes, in pages                                     |
+| `GET /places?search=`                 | Areas by name or PIN code                            |
+| `GET /places/nearest`                 | The area closest to a point                          |
 | `GET /images/:id`                     | A picture                                            |
+
+Send `latitude` and `longitude` together. Lists then hold only what is delivered there. The OpenAPI
+page lists every filter. These endpoints allow 600 requests a minute per address, because many phones
+share one.
+
+Anyone signed in can use these:
+
+| Endpoint                                          | Purpose                    |
+| ------------------------------------------------- | -------------------------- |
+| `GET /favourites`                                 | Your favourite restaurants |
+| `PUT`, `DELETE /favourites/:id`                   | Add or remove one          |
+| `GET`, `PUT`, `DELETE /restaurants/:id/my-review` | Your review                |
+
+`PUT …/my-review` answers `PHONE_REQUIRED` without a verified phone number, and `OWN_RESTAURANT` for
+your own restaurant.
 
 The rest needs `restaurant:manage`, and works on the signed-in owner's own restaurant. Only
 onboarding is open to anyone signed in.

@@ -18,3 +18,6 @@ Install a browser once for the e2e tests:
 ```bash
 pnpm --filter e2e exec playwright install chromium
 ```
+
+Customer tests write approved restaurants straight to `DATABASE_URL`, each at its own spot in the
+Arabian Sea, so that they do not see each other's.

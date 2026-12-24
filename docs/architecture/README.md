@@ -83,6 +83,20 @@ real client state, the cart, in Phase 5.
   midnight. A holiday cancels what opens on that date.
 - Branches, categories and items are hidden rather than deleted, because orders will refer to them.
 
+## Discovery
+
+- **A restaurant is shown as one branch**: one that delivers to the customer, then one that is open,
+  then the nearest. A branch delivers inside its own radius, measured in a straight line.
+- **Filtering, sorting and paging happen in SQL**, in `discovery/service-area.ts`. Whether a branch is
+  open is worked out there too, and a test compares it with the shared `isOpenAt`.
+- **Search** looks for the exact words first. Only when nothing matches does it accept similar
+  spellings, using PostgreSQL's `pg_trgm`.
+- **The customer's location is private.** The browser rounds it to about 100 m and keeps it in local
+  storage. The API does not store it, and leaves it out of its logs. Nginx logs no query strings.
+- **Filters live in the page address**, so a reload, Back and a shared link keep them.
+- **Reviews:** one per customer and restaurant, only with a verified phone number, and never for your
+  own restaurant. Only the first name is shown.
+
 ## Files
 
 The bucket is private. A browser asks the API for a signed link and uploads straight to `pending/`;
@@ -98,6 +112,11 @@ it really contains:
 Unused uploads expire after a day.
 
 ## Known limits
+
+- Reviews do not need an order, because orders do not exist yet. Require a delivered order from
+  Phase 7. Until the admin portal can hide reviews (Phase 9), only their authors can remove them.
+- Areas are placed by PIN code and are approximate, a few by several kilometres. The browser's own
+  location is more exact. Checkout must check the delivery address itself.
 
 - The `restaurant_staff` role exists but opens nothing yet. Only owners can use the portal.
 - Reviewed details cannot be changed after approval, even by support. An expired licence needs a way
