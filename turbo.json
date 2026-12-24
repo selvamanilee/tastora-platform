@@ -10,8 +10,10 @@
     "LOG_LEVEL",
     "REDIS_URL",
     "SMS_PROVIDER",
+    "STORAGE_*",
     "TEST_DATABASE_URL",
-    "TEST_REDIS_URL"
+    "TEST_REDIS_URL",
+    "TEST_STORAGE_BUCKET"
   ],
   "tasks": {
     "generate": {

@@ -38,9 +38,11 @@ export async function startApp(extraModules: Type[] = []) {
   const prisma = app.get(PrismaService);
   const redis = app.get(RedisService);
 
-  /** Removes accounts and counters. Roles stay: a migration creates them. */
+  /** Removes accounts, restaurants and counters. Roles stay: a migration creates them. */
   async function reset(): Promise<void> {
     await prisma.auditLog.deleteMany();
+    await prisma.restaurant.deleteMany();
+    await prisma.cuisine.deleteMany();
     await prisma.user.deleteMany();
     await redis.flushdb();
   }
@@ -50,7 +52,18 @@ export async function startApp(extraModules: Type[] = []) {
     await prisma.userRole.createMany({ data: rows.map((role) => ({ userId, roleId: role.id })) });
   }
 
-  return { app, prisma, redis, sms, reset, giveRoles, client: clientFactory(app) };
+  const client = clientFactory(app);
+
+  /** Registers an account, gives it roles directly in the database, and signs in to the admin app. */
+  async function staff(role: Role, email = `${role}@example.com`) {
+    const { user } = await client().register(email, role);
+    await giveRoles(user.id, [role]);
+    const browser = client('admin');
+    await browser.login(email);
+    return { ...browser, id: user.id };
+  }
+
+  return { app, prisma, redis, sms, reset, giveRoles, staff, client };
 }
 
 let nextAddress = 0;

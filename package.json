@@ -18,9 +18,10 @@
     "format:check": "prettier --check .",
     "db:migrate": "pnpm --filter api prisma migrate deploy",
     "db:seed": "pnpm --filter api db:seed",
-    "services:up": "podman compose --env-file .env -f infrastructure/podman/compose.yaml up -d postgres redis",
+    "services:up": "podman compose --env-file .env -f infrastructure/podman/compose.yaml up -d postgres redis storage",
     "stack:up": "podman compose --env-file .env -f infrastructure/podman/compose.yaml up -d --build",
-    "stack:down": "podman compose --env-file .env -f infrastructure/podman/compose.yaml down"
+    "stack:down": "podman compose --env-file .env -f infrastructure/podman/compose.yaml down",
+    "storage:setup": "pnpm --filter api storage:setup"
   },
   "devDependencies": {
     "prettier": "^3.10.3",

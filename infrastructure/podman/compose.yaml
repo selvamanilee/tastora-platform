@@ -8,6 +8,13 @@ x-backend-env:
   LOG_LEVEL: ${LOG_LEVEL:-info}
   REDIS_URL: redis://redis:6379
 
+x-storage-env: &storage-env
+  STORAGE_ENDPOINT: http://storage:8333
+  STORAGE_PUBLIC_ENDPOINT: http://localhost:8333
+  STORAGE_BUCKET: ${STORAGE_BUCKET:-tastora}
+  STORAGE_ACCESS_KEY_ID: &storage-id ${STORAGE_ACCESS_KEY_ID:-tastora}
+  STORAGE_SECRET_ACCESS_KEY: &storage-secret ${STORAGE_SECRET_ACCESS_KEY:-tastora_local}
+
 services:
   postgres:
     image: docker.io/library/postgres:17-alpine
@@ -39,7 +46,18 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # Applies migrations and reference data, then exits. Nothing may depend on this service:
+  # S3-compatible storage for local use. Production uses a managed service.
+  storage:
+    image: docker.io/chrislusf/seaweedfs:4.59
+    command: ['mini', '-dir=/data', '-ip.bind=0.0.0.0', '-s3.port=8333']
+    environment:
+      AWS_ACCESS_KEY_ID: *storage-id
+      AWS_SECRET_ACCESS_KEY: *storage-secret
+    ports: ['127.0.0.1:8333:8333']
+    volumes: ['storage-data:/data']
+    restart: unless-stopped
+
+  # Applies migrations and reference data, prepares the storage bucket, then exits. Nothing may depend on this service:
   # Podman 4 refuses to start a container whose dependency has already exited.
   migrate:
     build: &api-build
@@ -47,6 +65,8 @@ services:
       dockerfile: infrastructure/podman/api.Containerfile
       target: migrate
     environment:
+      <<: *storage-env
+      CORS_ORIGINS: &cors-origins ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:3003,http://localhost:3004}
       DATABASE_URL: &database-url postgresql://${POSTGRES_USER:-tastora}:${POSTGRES_PASSWORD:-tastora_local}@postgres:5432/${POSTGRES_DB:-tastora}
     depends_on:
       postgres: { condition: service_healthy }
@@ -57,12 +77,12 @@ services:
       <<: *api-build
       target: runtime
     environment:
-      <<: *backend-env
+      <<: [*backend-env, *storage-env]
       API_PORT: '3001'
       DATABASE_URL: *database-url
       AUTH_SECRET: ${AUTH_SECRET:-local-only-change-me-0123456789abcdef}
       SMS_PROVIDER: ${SMS_PROVIDER:-console}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:3003,http://localhost:3004}
+      CORS_ORIGINS: *cors-origins
     ports: ['127.0.0.1:3001:3001']
     depends_on:
       postgres: { condition: service_healthy }
@@ -98,5 +118,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  storage-data:
   postgres-data:
   redis-data:

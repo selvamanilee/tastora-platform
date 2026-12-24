@@ -1,5 +1,4 @@
 import { userPageSchema } from '@tastora/schemas';
-import type { Role } from '@tastora/types';
 import { startApp } from './support';
 
 describe('user administration', () => {
@@ -10,15 +9,6 @@ describe('user administration', () => {
   });
   beforeEach(() => t.reset());
   afterAll(() => t.app.close());
-
-  /** Registers an account, gives it roles directly in the database, and signs in to the admin app. */
-  async function staff(role: Role, email = `${role}@example.com`) {
-    const { user } = await t.client().register(email, role);
-    await t.giveRoles(user.id, [role]);
-    const browser = t.client('admin');
-    await browser.login(email);
-    return { ...browser, id: user.id };
-  }
 
   it('is closed to visitors and customers', async () => {
     await t.client('admin').send('get', '/admin/users').expect(401);
@@ -33,7 +23,7 @@ describe('user administration', () => {
   });
 
   it('gives an administrator no special rights in the customer app', async () => {
-    await staff('admin');
+    await t.staff('admin');
     const browser = t.client('customer');
     const { user } = await browser.login('admin@example.com');
     expect(user).toMatchObject({ roles: ['admin', 'customer'], permissions: [] });
@@ -41,7 +31,7 @@ describe('user administration', () => {
   });
 
   it('searches and pages through users', async () => {
-    const admin = await staff('admin');
+    const admin = await t.staff('admin');
     await t.client().register('ravi@example.com', 'Ravi');
     await t.client().register('meera@example.com', 'Meera');
 
@@ -55,14 +45,14 @@ describe('user administration', () => {
   });
 
   it('lets support look but not change roles', async () => {
-    const support = await staff('support_agent');
+    const support = await t.staff('support_agent');
     await support.send('get', '/admin/users').expect(200);
     const { user } = await t.client().register('ravi@example.com');
     await support.send('put', `/admin/users/${user.id}/roles`, { roles: ['admin'] }).expect(403);
   });
 
   it('changes roles at once and records who did it', async () => {
-    const admin = await staff('admin');
+    const admin = await t.staff('admin');
     const ravi = t.client();
     const { user } = await ravi.register('ravi@example.com');
 
@@ -90,14 +80,17 @@ describe('user administration', () => {
   });
 
   it('never lets anyone change their own roles', async () => {
-    const admin = await staff('admin');
+    const admin = await t.staff('admin');
     const response = await admin.send('put', `/admin/users/${admin.id}/roles`, { roles: [] });
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('OWN_ROLES');
   });
 
   it('keeps an administrator when two remove each other at the same moment', async () => {
-    const [a, b] = [await staff('admin', 'a@example.com'), await staff('admin', 'b@example.com')];
+    const [a, b] = [
+      await t.staff('admin', 'a@example.com'),
+      await t.staff('admin', 'b@example.com'),
+    ];
     const statuses = await Promise.all([
       a.send('put', `/admin/users/${b.id}/roles`, { roles: [] }).then((r) => r.status),
       b.send('put', `/admin/users/${a.id}/roles`, { roles: [] }).then((r) => r.status),

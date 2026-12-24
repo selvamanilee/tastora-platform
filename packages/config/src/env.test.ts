@@ -5,6 +5,10 @@ const valid = {
   REDIS_URL: 'redis://localhost:6379',
   CORS_ORIGINS: 'http://localhost:3000, https://partner.tastora.in',
   AUTH_SECRET: 'x'.repeat(32),
+  STORAGE_ENDPOINT: 'http://localhost:8333',
+  STORAGE_BUCKET: 'tastora',
+  STORAGE_ACCESS_KEY_ID: 'id',
+  STORAGE_SECRET_ACCESS_KEY: 'secret',
 };
 
 describe('parseApiEnv', () => {

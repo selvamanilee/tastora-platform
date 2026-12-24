@@ -25,16 +25,31 @@ export const APP_ROLES: Record<AppName, readonly Role[]> = {
   admin: ['support_agent', 'admin'],
 };
 
-export type Permission = 'users:read' | 'users:manage-roles';
+export const PERMISSIONS = [
+  'users:read',
+  'users:manage-roles',
+  /** Always limited to the restaurant the person owns. */
+  'restaurant:manage',
+  'restaurants:read',
+  'restaurants:review',
+  'cuisines:manage',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
 
 /** Each phase adds the permissions its endpoints need. */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [],
-  restaurant_owner: [],
+  restaurant_owner: ['restaurant:manage'],
   restaurant_staff: [],
   delivery_partner: [],
-  support_agent: ['users:read'],
-  admin: ['users:read', 'users:manage-roles'],
+  support_agent: ['users:read', 'restaurants:read'],
+  admin: [
+    'users:read',
+    'users:manage-roles',
+    'restaurants:read',
+    'restaurants:review',
+    'cuisines:manage',
+  ],
 };
 
 export function permissionsFor(roles: readonly Role[], app: AppName): Permission[] {

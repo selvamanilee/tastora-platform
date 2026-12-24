@@ -12,6 +12,8 @@ import { CuisinesModule } from './cuisines/cuisines.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { RestaurantsModule } from './restaurants/restaurants.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { RealtimeModule } from './realtime/realtime.module';
     AdminUsersModule,
     HealthModule,
     CuisinesModule,
+    StorageModule,
+    RestaurantsModule,
     RealtimeModule,
   ],
   providers: [

@@ -4,7 +4,7 @@ import {
   type CurrentUser,
   type OtpSent,
   type Page,
-  type Permission,
+  PERMISSIONS,
   ROLES,
   type SessionInfo,
   type UserSummary,
@@ -82,18 +82,13 @@ export type SetRolesInput = z.output<typeof setRolesSchema>;
 
 // --- Responses ---
 
-const permissionSchema = z.enum([
-  'users:read',
-  'users:manage-roles',
-]) satisfies z.ZodType<Permission>;
-
 export const currentUserSchema = z.object({
   id: z.uuid(),
   name: z.string().nullable(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
   roles: z.array(z.enum(ROLES)),
-  permissions: z.array(permissionSchema),
+  permissions: z.array(z.enum(PERMISSIONS)),
 }) satisfies z.ZodType<CurrentUser>;
 
 export const authResultSchema = z.object({

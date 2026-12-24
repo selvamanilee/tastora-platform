@@ -1,7 +1,7 @@
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "cjs"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
   // Extensionless imports, which Jest resolves to the generated .ts files.
   importFileExtension = ""
 }
@@ -21,6 +21,8 @@ model Cuisine {
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurants RestaurantCuisine[]
 
   @@index([isActive, sortOrder])
   @@map("cuisines")
@@ -65,9 +67,10 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  roles     UserRole[]
-  sessions  Session[]
-  auditLogs AuditLog[]
+  roles      UserRole[]
+  sessions   Session[]
+  auditLogs  AuditLog[]
+  restaurant Restaurant?
 
   @@index([createdAt])
   @@map("users")
@@ -146,4 +149,222 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+enum RestaurantStatus {
+  draft
+  in_review
+  approved
+  rejected
+  suspended
+
+  @@map("restaurant_status")
+}
+
+enum DocumentType {
+  fssai_license
+  pan_card
+  gst_certificate
+
+  @@map("document_type")
+}
+
+enum DocumentStatus {
+  pending
+  verified
+  rejected
+
+  @@map("document_status")
+}
+
+enum FoodType {
+  veg
+  egg
+  non_veg
+
+  @@map("food_type")
+}
+
+model Restaurant {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// One restaurant per owner, with any number of branches.
+  ownerId      String           @unique @map("owner_id") @db.Uuid
+  name         String
+  slug         String           @unique
+  description  String           @default("")
+  status       RestaurantStatus @default(draft)
+  statusReason String?          @map("status_reason")
+  fssaiNumber  String           @map("fssai_number")
+  gstin        String?
+  coverImageId String?          @map("cover_image_id") @db.Uuid
+  submittedAt  DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner      User                 @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  cuisines   RestaurantCuisine[]
+  documents  RestaurantDocument[]
+  branches   RestaurantBranch[]
+  categories MenuCategory[]
+  items      FoodItem[]
+
+  @@index([status, submittedAt])
+  @@map("restaurants")
+}
+
+model RestaurantCuisine {
+  restaurantId String @map("restaurant_id") @db.Uuid
+  cuisineId    String @map("cuisine_id") @db.Uuid
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  cuisine    Cuisine    @relation(fields: [cuisineId], references: [id], onDelete: Restrict)
+
+  @@id([restaurantId, cuisineId])
+  @@index([cuisineId])
+  @@map("restaurant_cuisines")
+}
+
+/// The current file of each type. Files are private; see the storage module.
+model RestaurantDocument {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId String         @map("restaurant_id") @db.Uuid
+  type         DocumentType
+  fileId       String         @map("file_id") @db.Uuid
+  fileName     String         @map("file_name")
+  status       DocumentStatus @default(pending)
+  note         String?
+  uploadedAt   DateTime       @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, type])
+  @@map("restaurant_documents")
+}
+
+model RestaurantBranch {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId         String    @map("restaurant_id") @db.Uuid
+  name                 String
+  phone                String
+  addressLine          String    @map("address_line")
+  city                 String
+  state                String
+  pincode              String
+  latitude             Float
+  longitude            Float
+  deliveryRadiusMeters Int       @map("delivery_radius_meters")
+  isAcceptingOrders    Boolean   @default(true) @map("is_accepting_orders")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt            DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  restaurant       Restaurant              @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  hours            OperatingHours[]
+  holidays         BranchHoliday[]
+  unavailableItems BranchUnavailableItem[]
+
+  @@index([restaurantId])
+  @@map("restaurant_branches")
+}
+
+/// Minutes after midnight, India time. closes_at at or before opens_at means the next day.
+model OperatingHours {
+  branchId String @map("branch_id") @db.Uuid
+  day      Int    @db.SmallInt
+  opensAt  Int    @map("opens_at") @db.SmallInt
+  closesAt Int    @map("closes_at") @db.SmallInt
+
+  branch RestaurantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([branchId, day, opensAt])
+  @@map("operating_hours")
+}
+
+model BranchHoliday {
+  branchId String   @map("branch_id") @db.Uuid
+  date     DateTime @db.Date
+
+  branch RestaurantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([branchId, date])
+  @@map("branch_holidays")
+}
+
+model MenuCategory {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  name         String
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items      FoodItem[]
+
+  @@index([restaurantId])
+  @@map("menu_categories")
+}
+
+model FoodItem {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  categoryId   String    @map("category_id") @db.Uuid
+  name         String
+  description  String    @default("")
+  foodType     FoodType  @map("food_type")
+  pricePaise   Int       @map("price_paise")
+  isAvailable  Boolean   @default(true) @map("is_available")
+  imageId      String?   @map("image_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  restaurant    Restaurant              @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  category      MenuCategory            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variants      FoodVariant[]
+  addons        FoodAddon[]
+  unavailableAt BranchUnavailableItem[]
+
+  @@index([restaurantId])
+  @@index([categoryId])
+  @@map("food_items")
+}
+
+model FoodVariant {
+  id              String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  foodItemId      String @map("food_item_id") @db.Uuid
+  name            String
+  priceDeltaPaise Int    @map("price_delta_paise")
+  sortOrder       Int    @map("sort_order")
+
+  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+
+  @@index([foodItemId])
+  @@map("food_variants")
+}
+
+model FoodAddon {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  foodItemId  String  @map("food_item_id") @db.Uuid
+  name        String
+  pricePaise  Int     @map("price_paise")
+  isAvailable Boolean @default(true) @map("is_available")
+  sortOrder   Int     @map("sort_order")
+
+  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+
+  @@index([foodItemId])
+  @@map("food_addons")
+}
+
+/// A row means the item is sold out at that branch.
+model BranchUnavailableItem {
+  branchId   String @map("branch_id") @db.Uuid
+  foodItemId String @map("food_item_id") @db.Uuid
+
+  branch   RestaurantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  foodItem FoodItem         @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+
+  @@id([branchId, foodItemId])
+  @@index([foodItemId])
+  @@map("branch_unavailable_items")
 }

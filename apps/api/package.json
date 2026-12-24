@@ -16,9 +16,12 @@
     "test": "jest",
     "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.integration.config.js --runInBand",
     "db:seed": "prisma db execute --file ../../infrastructure/database/seeds/cuisines.sql",
-    "admin:grant": "tsx src/cli/grant-admin.ts"
+    "admin:grant": "tsx src/cli/grant-admin.ts",
+    "storage:setup": "tsx src/cli/setup-storage.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "@nestjs/common": "^11.2.15",
     "@nestjs/core": "^11.2.15",
     "@nestjs/jwt": "^11.0.2",
@@ -41,6 +44,7 @@
     "pino-http": "^11.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.6",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
   },

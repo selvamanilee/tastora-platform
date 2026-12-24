@@ -3,8 +3,9 @@ import { HttpStatus, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { LoginInput, RegisterInput, VerifyOtpInput } from '@tastora/schemas';
 import { APP_ROLES, type AppName } from '@tastora/types';
 import { ApiException } from '../common/api-exception';
+import { isUniqueViolation } from '../database/errors';
 import { PrismaService } from '../database/prisma.service';
-import { Prisma } from '../generated/prisma/client';
+import type { Prisma } from '../generated/prisma/client';
 import { AttemptLimiter } from './attempt-limiter.service';
 import { OtpService } from './otp.service';
 import { type IssuedSession, SessionsService } from './sessions.service';
@@ -127,9 +128,6 @@ export class AuthService implements OnModuleInit {
 const asCustomer = {
   roles: { create: { role: { connect: { name: 'customer' } } } },
 } satisfies Pick<Prisma.UserCreateInput, 'roles'>;
-
-const isUniqueViolation = (error: unknown) =>
-  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 
 const appNotAllowed = () =>
   new ApiException(

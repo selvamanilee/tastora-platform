@@ -36,6 +36,13 @@ const apiEnvSchema = serverEnvSchema
     AUTH_SECRET: z.string().min(32, 'must be at least 32 characters'),
     /** `console` writes messages to the log and to Redis for tests. */
     SMS_PROVIDER: z.enum(['disabled', 'console']).default('disabled'),
+    STORAGE_ENDPOINT: urlWithProtocol('http:', 'https:'),
+    /** Where browsers reach the storage, when that differs from where the API does. */
+    STORAGE_PUBLIC_ENDPOINT: urlWithProtocol('http:', 'https:').optional(),
+    STORAGE_REGION: z.string().min(1).default('ap-south-1'),
+    STORAGE_BUCKET: z.string().min(3),
+    STORAGE_ACCESS_KEY_ID: z.string().min(1),
+    STORAGE_SECRET_ACCESS_KEY: z.string().min(1),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
