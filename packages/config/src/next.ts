@@ -15,7 +15,7 @@ export function createNextConfig() {
     poweredByHeader: false,
     // These two stop `next dev` writing an AGENTS.md into every app.
     agentRules: false,
-    experimental: { agentUpgrade: false },
+    experimental: { agentUpgrade: false as const },
     transpilePackages: ['@tastora/ui', '@tastora/api-client'],
     env: { NEXT_PUBLIC_API_URL: apiUrl ?? LOCAL_API_URL },
     headers: async () => [
