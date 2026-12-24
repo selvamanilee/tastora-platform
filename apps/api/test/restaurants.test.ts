@@ -19,7 +19,7 @@ describe('restaurants', () => {
     t = await startApp();
   });
   beforeEach(() => t.reset());
-  afterAll(() => t.app.close());
+  afterAll(() => t.close());
 
   describe('registration', () => {
     it('creates a draft and makes its creator an owner', async () => {

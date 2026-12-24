@@ -27,7 +27,7 @@ describe('authentication', () => {
     t = await startApp();
   });
   beforeEach(() => t.reset());
-  afterAll(() => t.app.close());
+  afterAll(() => t.close());
 
   describe('registration', () => {
     it('creates a customer, signs them in and stores no readable password', async () => {

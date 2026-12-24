@@ -21,7 +21,8 @@
     "services:up": "podman compose --env-file .env -f infrastructure/podman/compose.yaml up -d postgres redis storage",
     "stack:up": "podman compose --env-file .env -f infrastructure/podman/compose.yaml up -d --build",
     "stack:down": "podman compose --env-file .env -f infrastructure/podman/compose.yaml down",
-    "storage:setup": "pnpm --filter api storage:setup"
+    "storage:setup": "pnpm --filter api storage:setup",
+    "payments:fake": "turbo run build --filter=@tastora/fake-razorpay && pnpm --filter @tastora/fake-razorpay start"
   },
   "devDependencies": {
     "prettier": "^3.10.3",

@@ -18,7 +18,7 @@ beforeAll(async () => {
   t = await startApp();
 });
 beforeEach(() => t.reset());
-afterAll(() => t.app.close());
+afterAll(() => t.close());
 
 interface BranchSetup {
   at?: { latitude: number; longitude: number };

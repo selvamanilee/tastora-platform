@@ -16,6 +16,7 @@ import { Auth, type Principal } from '../auth/access.decorators';
 import { ApiContract, ValidBody } from '../common/zod';
 import { AddressesService } from './addresses.service';
 import { CheckoutService } from './checkout.service';
+import { OrderViewsService } from './order-views.service';
 
 const Id = () => Param('id', ParseUUIDPipe);
 
@@ -27,6 +28,7 @@ export class CheckoutController {
   constructor(
     private readonly addresses: AddressesService,
     private readonly orders: CheckoutService,
+    private readonly views: OrderViewsService,
   ) {}
 
   @Get('addresses')
@@ -80,6 +82,6 @@ export class CheckoutController {
   @ApiOperation({ summary: 'One of your orders' })
   @ApiContract({ response: orderSchema })
   getOrder(@Auth() { user }: Principal, @Id() id: string) {
-    return this.orders.getOrder(user.id, id);
+    return this.views.get(user.id, id);
   }
 }

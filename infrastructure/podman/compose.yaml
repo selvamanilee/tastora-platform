@@ -82,6 +82,10 @@ services:
       DATABASE_URL: *database-url
       AUTH_SECRET: ${AUTH_SECRET:-local-only-change-me-0123456789abcdef}
       SMS_PROVIDER: ${SMS_PROVIDER:-console}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      RAZORPAY_FAKE_URL: ${RAZORPAY_FAKE_URL:-}
       CORS_ORIGINS: *cors-origins
     ports: ['127.0.0.1:3001:3001']
     depends_on:

@@ -10,10 +10,12 @@ import {
   type Order,
   ORDER_PROBLEMS,
   ORDER_STATUSES,
+  type PaymentStart,
   type Quote,
 } from '@tastora/types';
 import { z } from 'zod';
 import { nullableText, optionalText, text } from './fields';
+import { onlineCheckoutSchema, orderPaymentSchema } from './payments';
 import { branchSchema } from './restaurant';
 
 export const MAX_LINE_QUANTITY = 20;
@@ -220,7 +222,13 @@ export const orderSchema = z.object({
   lines: z.array(z.object(lineFields)),
   couponCode: nullableText,
   bill: billSchema,
+  payment: orderPaymentSchema,
 }) satisfies z.ZodType<Order>;
+
+export const paymentStartSchema = z.object({
+  order: orderSchema,
+  checkout: onlineCheckoutSchema.nullable(),
+}) satisfies z.ZodType<PaymentStart>;
 
 export const couponSchema = z.object({
   id: z.uuid(),

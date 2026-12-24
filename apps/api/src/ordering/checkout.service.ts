@@ -11,16 +11,10 @@ import { ChargesService } from './charges.service';
 import { couponDiscount, couponProblem } from './coupon-rules';
 import { CouponsService } from './coupons.service';
 import { metersBetween } from './distance';
+import { OrderViewsService } from './order-views.service';
 import { priceOrder } from './pricing';
 
 type Tx = Prisma.TransactionClient;
-
-const orderParts = {
-  items: {
-    orderBy: { position: 'asc' },
-    include: { addons: { orderBy: { position: 'asc' } } },
-  },
-} satisfies Prisma.OrderInclude;
 
 const conflict = (code: string, message: string) =>
   new ApiException(HttpStatus.CONFLICT, code, message);
@@ -33,6 +27,7 @@ export class CheckoutService {
     private readonly carts: CartService,
     private readonly coupons: CouponsService,
     private readonly charges: ChargesService,
+    private readonly views: OrderViewsService,
   ) {}
 
   async quote(userId: string, addressId: string): Promise<Quote> {
@@ -55,9 +50,9 @@ export class CheckoutService {
       const { idempotencyKey } = input;
       const existing = await tx.order.findUnique({
         where: { customerId_idempotencyKey: { customerId: user.id, idempotencyKey } },
-        include: orderParts,
+        select: { id: true },
       });
-      if (existing) return toOrder(existing);
+      if (existing) return this.views.get(user.id, existing.id, tx);
 
       if (!user.phone) {
         throw new ApiException(
@@ -93,6 +88,8 @@ export class CheckoutService {
         data: {
           customerId: user.id,
           branchId: cart.branch.id,
+          // There is nothing to wait for when a coupon covers everything.
+          status: bill.totalPaise === 0 ? 'placed' : 'awaiting_payment',
           idempotencyKey,
           restaurantName: cart.restaurant.name,
           branchName: cart.branch.name,
@@ -121,20 +118,10 @@ export class CheckoutService {
             })),
           },
         },
-        include: orderParts,
       });
       await this.carts.empty(tx, cartRow.id);
-      return toOrder(order);
+      return this.views.get(user.id, order.id, tx);
     });
-  }
-
-  async getOrder(customerId: string, id: string): Promise<Order> {
-    const order = await this.prisma.order.findFirst({
-      where: { id, customerId },
-      include: orderParts,
-    });
-    if (!order) throw notFound('Order');
-    return toOrder(order);
   }
 
   /** Prices the cart for one address, from what the database says now. */
@@ -194,41 +181,3 @@ export class CheckoutService {
     };
   }
 }
-
-const toOrder = (row: Prisma.OrderGetPayload<{ include: typeof orderParts }>): Order => ({
-  id: row.id,
-  status: row.status,
-  createdAt: row.createdAt.toISOString(),
-  restaurantName: row.restaurantName,
-  branchName: row.branchName,
-  contactName: row.contactName,
-  contactPhone: row.contactPhone,
-  address: {
-    unit: row.unit,
-    street: row.street,
-    landmark: row.landmark,
-    city: row.city,
-    state: row.state,
-    pincode: row.pincode,
-  },
-  instructions: row.instructions,
-  lines: row.items.map((item) => ({
-    name: item.name,
-    foodType: item.foodType,
-    variantName: item.variantName,
-    addonNames: item.addons.map(({ name }) => name),
-    quantity: item.quantity,
-    totalPaise: item.totalPaise,
-  })),
-  couponCode: row.couponCode,
-  bill: {
-    subtotalPaise: row.subtotalPaise,
-    discountPaise: row.discountPaise,
-    packagingFeePaise: row.packagingFeePaise,
-    deliveryFeePaise: row.deliveryFeePaise,
-    platformFeePaise: row.platformFeePaise,
-    foodTaxPaise: row.foodTaxPaise,
-    serviceTaxPaise: row.serviceTaxPaise,
-    totalPaise: row.totalPaise,
-  },
-});

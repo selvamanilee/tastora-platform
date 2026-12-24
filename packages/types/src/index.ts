@@ -7,3 +7,4 @@ export * from './realtime';
 export * from './restaurant';
 export * from './discovery';
 export * from './ordering';
+export * from './payments';

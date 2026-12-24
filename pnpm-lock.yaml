@@ -166,6 +166,9 @@ importers:
       '@tastora/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config
+      '@tastora/fake-razorpay':
+        specifier: workspace:*
+        version: link:../../packages/fake-razorpay
       '@tastora/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
@@ -541,6 +544,28 @@ importers:
       typescript-eslint:
         specifier: ^8.77.0
         version: 8.77.0(eslint@9.39.5(jiti@2.7.0))(typescript@6.0.3)
+
+  packages/fake-razorpay:
+    dependencies:
+      '@tastora/config':
+        specifier: workspace:*
+        version: link:../config
+    devDependencies:
+      '@tastora/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@tastora/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      eslint:
+        specifier: ^9.39.5
+        version: 9.39.5(jiti@2.7.0)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
 
   packages/schemas:
     dependencies:

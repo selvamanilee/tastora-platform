@@ -38,6 +38,26 @@ describe('parseApiEnv', () => {
     expect(() => parseApiEnv({ ...valid, CORS_ORIGINS: value })).toThrow(/CORS_ORIGINS/);
   });
 
+  it('needs all of Razorpay’s settings, or none', () => {
+    const keys = {
+      RAZORPAY_KEY_ID: 'rzp_test_abc',
+      RAZORPAY_KEY_SECRET: 'secret',
+      RAZORPAY_WEBHOOK_SECRET: 'a-long-webhook-secret',
+    };
+    const fake = { RAZORPAY_FAKE_URL: 'http://localhost:3099' };
+    expect(parseApiEnv({ ...valid, ...keys, ...fake })).toMatchObject(keys);
+    expect(parseApiEnv({ ...valid, RAZORPAY_KEY_ID: '' }).RAZORPAY_KEY_ID).toBeUndefined();
+    expect(() => parseApiEnv({ ...valid, ...keys, RAZORPAY_WEBHOOK_SECRET: '' })).toThrow(
+      /RAZORPAY_WEBHOOK_SECRET/,
+    );
+    expect(() =>
+      parseApiEnv({ ...valid, ...keys, ...fake, RAZORPAY_KEY_ID: 'rzp_live_abc' }),
+    ).toThrow(/RAZORPAY_FAKE_URL/);
+    expect(() => parseApiEnv({ ...valid, ...keys, ...fake, NODE_ENV: 'production' })).toThrow(
+      /RAZORPAY_FAKE_URL/,
+    );
+  });
+
   it('refuses development-only settings in production', () => {
     const production = { ...valid, NODE_ENV: 'production' };
     expect(() => parseApiEnv(production)).not.toThrow();

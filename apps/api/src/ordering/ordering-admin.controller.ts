@@ -7,6 +7,8 @@ import {
   couponSchema,
   type CreateCouponInput,
   createCouponSchema,
+  type PaymentSettingsInput,
+  paymentSettingsSchema,
   type UpdateCouponInput,
   updateCouponSchema,
 } from '@tastora/schemas';
@@ -14,6 +16,7 @@ import { Auth, type Principal, RequirePermission } from '../auth/access.decorato
 import { ApiContract, ValidBody } from '../common/zod';
 import { ChargesService } from './charges.service';
 import { CouponsService } from './coupons.service';
+import { PaymentMethodsService } from './payment-methods.service';
 
 @ApiTags('Admin: coupons and charges')
 @ApiBearerAuth()
@@ -22,6 +25,7 @@ export class OrderingAdminController {
   constructor(
     private readonly coupons: CouponsService,
     private readonly charges: ChargesService,
+    private readonly methods: PaymentMethodsService,
   ) {}
 
   @Get('coupons')
@@ -69,5 +73,24 @@ export class OrderingAdminController {
   @ApiContract({ body: chargesSchema, response: chargesSchema })
   updateCharges(@Auth() { user }: Principal, @ValidBody(chargesSchema) input: ChargesInput) {
     return this.charges.update(user.id, input);
+  }
+
+  @Get('payment-settings')
+  @RequirePermission('charges:manage')
+  @ApiOperation({ summary: 'Who may pay in cash' })
+  @ApiContract({ response: paymentSettingsSchema })
+  getPaymentSettings() {
+    return this.methods.getSettings();
+  }
+
+  @Put('payment-settings')
+  @RequirePermission('charges:manage')
+  @ApiOperation({ summary: 'Change who may pay in cash' })
+  @ApiContract({ body: paymentSettingsSchema, response: paymentSettingsSchema })
+  updatePaymentSettings(
+    @Auth() { user }: Principal,
+    @ValidBody(paymentSettingsSchema) input: PaymentSettingsInput,
+  ) {
+    return this.methods.updateSettings(user.id, input);
   }
 }

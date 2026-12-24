@@ -19,6 +19,10 @@ const originList = z
       'must be comma-separated origins such as https://tastora.in, without a path or trailing slash',
   });
 
+/** Compose passes a variable that is not set as an empty one. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
@@ -36,6 +40,14 @@ const apiEnvSchema = serverEnvSchema
     AUTH_SECRET: z.string().min(32, 'must be at least 32 characters'),
     /** `console` writes messages to the log and to Redis for tests. */
     SMS_PROVIDER: z.enum(['disabled', 'console']).default('disabled'),
+    /** Online payment is off until all three are set. */
+    RAZORPAY_KEY_ID: optional(
+      z.string().regex(/^rzp_(test|live)_\w+$/, 'must start rzp_test_ or rzp_live_'),
+    ),
+    RAZORPAY_KEY_SECRET: optional(z.string().min(1)),
+    RAZORPAY_WEBHOOK_SECRET: optional(z.string().min(16, 'must be at least 16 characters')),
+    /** Points at the fake Razorpay for development and tests. */
+    RAZORPAY_FAKE_URL: optional(urlWithProtocol('http:')),
     STORAGE_ENDPOINT: urlWithProtocol('http:', 'https:'),
     /** Where browsers reach the storage, when that differs from where the API does. */
     STORAGE_PUBLIC_ENDPOINT: urlWithProtocol('http:', 'https:').optional(),
@@ -45,12 +57,32 @@ const apiEnvSchema = serverEnvSchema
     STORAGE_SECRET_ACCESS_KEY: z.string().min(1),
   })
   .superRefine((env, ctx) => {
+    const razorpay = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET'] as const;
+    if (razorpay.some((name) => env[name])) {
+      for (const name of razorpay.filter((n) => !env[n])) {
+        ctx.addIssue({ code: 'custom', path: [name], message: 'must be set with the other two' });
+      }
+    }
+    if (env.RAZORPAY_FAKE_URL && env.RAZORPAY_KEY_ID?.startsWith('rzp_live_')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RAZORPAY_FAKE_URL'],
+        message: 'must not be set with live keys',
+      });
+    }
     if (env.NODE_ENV !== 'production') return;
     if (env.AUTH_SECRET.startsWith(EXAMPLE_SECRET_PREFIX)) {
       ctx.addIssue({
         code: 'custom',
         path: ['AUTH_SECRET'],
         message: 'must not be the example value in production',
+      });
+    }
+    if (env.RAZORPAY_FAKE_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RAZORPAY_FAKE_URL'],
+        message: 'must not be set in production: anyone could pretend to pay',
       });
     }
     if (env.SMS_PROVIDER === 'console') {

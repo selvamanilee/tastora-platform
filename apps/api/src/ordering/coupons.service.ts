@@ -9,18 +9,10 @@ import type { Coupon as CouponRow, Prisma } from '../generated/prisma/client';
 import { notFound } from '../restaurants/restaurant-access.service';
 import type { CouponUse } from './coupon-rules';
 
-/** An unpaid order keeps its coupon for this long. After that, the coupon can be used again. */
-const UNPAID_HOLD_MS = 30 * 60_000;
-
 type Tx = Prisma.TransactionClient;
 
-/** Orders that count towards a coupon's limits. */
-const counted = (now = new Date()): Prisma.OrderWhereInput => ({
-  OR: [
-    { status: { not: 'awaiting_payment' } },
-    { createdAt: { gt: new Date(now.getTime() - UNPAID_HOLD_MS) } },
-  ],
-});
+/** Orders that count towards a coupon's limits. One that was not paid in time gives its use back. */
+const counted = { status: { not: 'payment_failed' } } satisfies Prisma.OrderWhereInput;
 
 @Injectable()
 export class CouponsService {
@@ -28,8 +20,8 @@ export class CouponsService {
 
   async use(tx: Tx, couponId: string, customerId: string): Promise<CouponUse> {
     const [total, byCustomer] = [
-      await tx.couponRedemption.count({ where: { couponId, order: counted() } }),
-      await tx.couponRedemption.count({ where: { couponId, order: { ...counted(), customerId } } }),
+      await tx.couponRedemption.count({ where: { couponId, order: counted } }),
+      await tx.couponRedemption.count({ where: { couponId, order: { ...counted, customerId } } }),
     ];
     return { total, byCustomer };
   }
@@ -38,7 +30,7 @@ export class CouponsService {
   async list(): Promise<Coupon[]> {
     const rows = await this.prisma.coupon.findMany({
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-      include: { _count: { select: { redemptions: { where: { order: counted() } } } } },
+      include: { _count: { select: { redemptions: { where: { order: counted } } } } },
     });
     return rows.map((row) => toCoupon(row, row._count.redemptions));
   }
@@ -78,7 +70,7 @@ export class CouponsService {
       });
       return toCoupon(
         await tx.coupon.findUniqueOrThrow({ where: { id } }),
-        await tx.couponRedemption.count({ where: { couponId: id, order: counted() } }),
+        await tx.couponRedemption.count({ where: { couponId: id, order: counted } }),
       );
     });
   }

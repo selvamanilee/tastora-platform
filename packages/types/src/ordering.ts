@@ -1,3 +1,4 @@
+import type { OnlineCheckout, OrderPayment } from './payments';
 import type { FoodType } from './restaurant';
 
 /** Something that stops a cart from being ordered. `message` is ready to show. */
@@ -101,7 +102,8 @@ export interface Quote {
   problems: OrderProblem[];
 }
 
-export const ORDER_STATUSES = ['awaiting_payment'] as const;
+/** `payment_failed`: it was not paid in time. */
+export const ORDER_STATUSES = ['awaiting_payment', 'placed', 'payment_failed'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export interface OrderLine {
@@ -127,6 +129,13 @@ export interface Order {
   lines: OrderLine[];
   couponCode: string | null;
   bill: Bill;
+  payment: OrderPayment;
+}
+
+export interface PaymentStart {
+  order: Order;
+  /** Null when there is nothing to pay online: the order is placed. */
+  checkout: OnlineCheckout | null;
 }
 
 export const COUPON_KINDS = ['percent', 'amount'] as const;
@@ -145,6 +154,6 @@ export interface Coupon {
   totalLimit: number | null;
   perCustomerLimit: number | null;
   isActive: boolean;
-  /** Orders that use it, unpaid ones from the last half hour included. */
+  /** Orders that use it, including those still waiting for payment. */
   usedCount: number;
 }

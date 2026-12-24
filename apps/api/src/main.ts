@@ -6,7 +6,11 @@ import { configureApp } from './configure-app';
 
 async function bootstrap(): Promise<void> {
   loadRootEnvFile();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    // Webhook signatures cover the exact bytes that were sent.
+    rawBody: true,
+  });
   const env = configureApp(app);
   await app.listen(env.API_PORT, '0.0.0.0');
 }

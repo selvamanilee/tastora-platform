@@ -67,15 +67,17 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  roles      UserRole[]
-  sessions   Session[]
-  auditLogs  AuditLog[]
-  restaurant Restaurant?
-  reviews    Review[]
-  favourites Favourite[]
-  addresses  Address[]
-  cart       Cart?
-  orders     Order[]
+  roles              UserRole[]
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  restaurant         Restaurant?
+  reviews            Review[]
+  favourites         Favourite[]
+  addresses          Address[]
+  cart               Cart?
+  orders             Order[]
+  refunds            Refund[]
+  reconciliationRuns ReconciliationRun[]
 
   @@index([createdAt])
   @@map("users")
@@ -566,6 +568,10 @@ model CouponRedemption {
 
 enum OrderStatus {
   awaiting_payment
+  /// Paid, or to be paid in cash. The restaurant's part starts here.
+  placed
+  /// Not paid in time.
+  payment_failed
 
   @@map("order_status")
 }
@@ -612,8 +618,10 @@ model Order {
   branch     RestaurantBranch  @relation(fields: [branchId], references: [id], onDelete: Restrict)
   items      OrderItem[]
   redemption CouponRedemption?
+  payments   Payment[]
 
   @@unique([customerId, idempotencyKey])
+  @@index([status, createdAt])
   @@index([customerId, createdAt])
   @@index([branchId, createdAt])
   @@map("orders")
@@ -651,4 +659,211 @@ model OrderItemAddon {
 
   @@id([orderItemId, position])
   @@map("order_item_addons")
+}
+
+enum PaymentProvider {
+  razorpay
+  cash
+
+  @@map("payment_provider")
+}
+
+enum PaymentStatus {
+  /// Nothing received yet. For cash: to be collected.
+  pending
+  paid
+  /// Not wanted any more: the order lapsed, or is paid another way.
+  cancelled
+
+  @@map("payment_status")
+}
+
+/// One way of paying for an order. An order can move from one to another, but only one is ever paid.
+model Payment {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId         String          @map("order_id") @db.Uuid
+  provider        PaymentProvider
+  status          PaymentStatus   @default(pending)
+  amountPaise     Int             @map("amount_paise")
+  /// Razorpay's `order_…`. Null for cash.
+  providerOrderId String?         @unique @map("provider_order_id")
+  paidAt          DateTime?       @map("paid_at") @db.Timestamptz(3)
+  /// When Razorpay was last asked, in case a webhook never arrived.
+  checkedAt       DateTime?       @map("checked_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  attempts PaymentAttempt[]
+
+  @@unique([orderId, provider])
+  @@index([createdAt])
+  @@map("payments")
+}
+
+enum AttemptStatus {
+  created
+  failed
+  authorized
+  /// Authorized, but not completed in time. The bank gives the money back.
+  released
+  captured
+
+  @@map("payment_attempt_status")
+}
+
+/// Every time someone tried to pay online. Holds no card, account or UPI details.
+model PaymentAttempt {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId         String        @map("payment_id") @db.Uuid
+  /// Razorpay's `pay_…`.
+  providerPaymentId String        @unique @map("provider_payment_id")
+  status            AttemptStatus
+  amountPaise       Int           @map("amount_paise")
+  /// Such as `upi` or `card`.
+  method            String?
+  /// Razorpay's fee with its tax, once captured.
+  feePaise          Int?          @map("fee_paise")
+  failureReason     String?       @map("failure_reason")
+  /// By Razorpay's clock.
+  startedAt         DateTime      @map("started_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  payment Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  refunds Refund[]
+
+  @@index([paymentId])
+  @@index([startedAt])
+  @@map("payment_attempts")
+}
+
+enum RefundReason {
+  /// The money came when the order no longer needed it: it had lapsed, or was paid another way.
+  not_needed
+  /// Decided by staff.
+  staff
+  /// Made in Razorpay's own dashboard.
+  provider
+
+  @@map("refund_reason")
+}
+
+enum RefundStatus {
+  /// Saved, but Razorpay has not accepted it yet.
+  pending
+  processing
+  failed
+  processed
+
+  @@map("refund_status")
+}
+
+model Refund {
+  /// Also the idempotency key sent to Razorpay, so sending it again cannot refund twice.
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attemptId        String       @map("attempt_id") @db.Uuid
+  amountPaise      Int          @map("amount_paise")
+  reason           RefundReason
+  note             String       @default("")
+  status           RefundStatus @default(pending)
+  /// Razorpay's `rfnd_…`.
+  providerRefundId String?      @unique @map("provider_refund_id")
+  failureReason    String?      @map("failure_reason")
+  requestedById    String?      @map("requested_by_id") @db.Uuid
+  /// By Razorpay's clock.
+  startedAt        DateTime?    @map("started_at") @db.Timestamptz(3)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  attempt     PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  requestedBy User?          @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([attemptId])
+  @@index([status, updatedAt])
+  @@index([startedAt])
+  @@map("refunds")
+}
+
+/// Which events were handled, so that a repeat changes nothing. Their content is not kept.
+model PaymentWebhookEvent {
+  id         String   @id
+  type       String
+  /// What it was about: `pay_…` or `rfnd_…`.
+  subjectId  String?  @map("subject_id")
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@index([receivedAt])
+  @@map("payment_webhook_events")
+}
+
+/// Who may pay in cash. One row, created by a migration.
+model PaymentSettings {
+  id                  Int      @id @default(1) @db.SmallInt
+  isCashEnabled       Boolean  @map("is_cash_enabled")
+  /// The largest order that can be paid in cash.
+  cashMaxPaise        Int      @map("cash_max_paise")
+  /// How many orders a customer must have paid online first. 0 is none.
+  cashAfterPaidOrders Int      @map("cash_after_paid_orders")
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("payment_settings")
+}
+
+enum ReconciliationStatus {
+  running
+  done
+  failed
+
+  @@map("reconciliation_status")
+}
+
+/// One comparison of a day's records with Razorpay's.
+model ReconciliationRun {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// In India time.
+  day                DateTime             @db.Date
+  /// Null for the automatic one.
+  requestedById      String?              @map("requested_by_id") @db.Uuid
+  status             ReconciliationStatus @default(running)
+  capturedPaise      BigInt               @default(0) @map("captured_paise")
+  theirCapturedPaise BigInt               @default(0) @map("their_captured_paise")
+  refundedPaise      BigInt               @default(0) @map("refunded_paise")
+  theirRefundedPaise BigInt               @default(0) @map("their_refunded_paise")
+  feePaise           BigInt               @default(0) @map("fee_paise")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  requestedBy User?                 @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  issues      ReconciliationIssue[]
+
+  @@index([day, createdAt])
+  @@map("reconciliation_runs")
+}
+
+enum ReconciliationIssueKind {
+  /// Razorpay had something newer, for example because a webhook was lost.
+  behind
+  amount_differs
+  /// Recorded here, but Razorpay does not list it.
+  missing_there
+  /// Razorpay has a payment that belongs to no Tastora order.
+  not_ours
+
+  @@map("reconciliation_issue_kind")
+}
+
+model ReconciliationIssue {
+  id         String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId      String                  @map("run_id") @db.Uuid
+  kind       ReconciliationIssueKind
+  /// `pay_…` or `rfnd_…`.
+  providerId String                  @map("provider_id")
+  ourPaise   Int?                    @map("our_paise")
+  theirPaise Int?                    @map("their_paise")
+  /// Whether the run put it right.
+  isFixed    Boolean                 @map("is_fixed")
+
+  run ReconciliationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@map("reconciliation_issues")
 }

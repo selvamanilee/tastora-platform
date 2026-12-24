@@ -35,6 +35,9 @@ export const PERMISSIONS = [
   'cuisines:manage',
   'coupons:manage',
   'charges:manage',
+  'payments:read',
+  /** Refunds and reconciliation. */
+  'payments:manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -44,7 +47,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   restaurant_owner: ['restaurant:manage'],
   restaurant_staff: [],
   delivery_partner: [],
-  support_agent: ['users:read', 'restaurants:read'],
+  support_agent: ['users:read', 'restaurants:read', 'payments:read'],
   admin: [
     'users:read',
     'users:manage-roles',
@@ -53,6 +56,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'cuisines:manage',
     'coupons:manage',
     'charges:manage',
+    'payments:read',
+    'payments:manage',
   ],
 };
 

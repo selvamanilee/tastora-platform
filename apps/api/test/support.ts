@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { FakeRazorpay, fakeRazorpayKeys } from '@tastora/fake-razorpay';
 import { authResultSchema } from '@tastora/schemas';
 import { APP_HEADER, type AppName, type AuthResult, type Role } from '@tastora/types';
 import request from 'supertest';
@@ -10,6 +11,7 @@ import { configureApp } from '../src/configure-app';
 import { PrismaService } from '../src/database/prisma.service';
 import { SmsSender } from '../src/sms/sms.module';
 
+const CASH_FOR_ALL = { isCashEnabled: true, cashMaxPaise: 200_000, cashAfterPaidOrders: 0 };
 export const PASSWORD = 'correct horse battery';
 
 class FakeSms extends SmsSender {
@@ -26,13 +28,23 @@ class FakeSms extends SmsSender {
   }
 }
 
+export type TestApp = Awaited<ReturnType<typeof startApp>>;
+
 export async function startApp(extraModules: Type[] = []) {
+  const keys = fakeRazorpayKeys();
+  const razorpay = new FakeRazorpay(keys);
+  Object.assign(process.env, {
+    RAZORPAY_KEY_ID: keys.keyId,
+    RAZORPAY_KEY_SECRET: keys.keySecret,
+    RAZORPAY_WEBHOOK_SECRET: keys.webhookSecret,
+    RAZORPAY_FAKE_URL: await razorpay.listen(),
+  });
   const sms = new FakeSms();
   const module = await Test.createTestingModule({ imports: [AppModule, ...extraModules] })
     .overrideProvider(SmsSender)
     .useValue(sms)
     .compile();
-  const app = module.createNestApplication<NestExpressApplication>();
+  const app = module.createNestApplication<NestExpressApplication>({ rawBody: true });
   configureApp(app);
   await app.listen(0);
   const prisma = app.get(PrismaService);
@@ -40,7 +52,11 @@ export async function startApp(extraModules: Type[] = []) {
 
   /** Removes accounts, restaurants and counters. Roles stay: a migration creates them. */
   async function reset(): Promise<void> {
+    razorpay.reset();
     await prisma.auditLog.deleteMany();
+    await prisma.paymentWebhookEvent.deleteMany();
+    await prisma.reconciliationRun.deleteMany();
+    await prisma.paymentSettings.update({ where: { id: 1 }, data: CASH_FOR_ALL });
     await prisma.order.deleteMany();
     await prisma.coupon.deleteMany();
     await prisma.restaurant.deleteMany();
@@ -65,7 +81,12 @@ export async function startApp(extraModules: Type[] = []) {
     return { ...browser, id: user.id };
   }
 
-  return { app, prisma, redis, sms, reset, giveRoles, staff, client };
+  async function close(): Promise<void> {
+    await app.close();
+    await razorpay.close();
+  }
+
+  return { app, prisma, redis, sms, razorpay, reset, giveRoles, staff, client, close };
 }
 
 let nextAddress = 0;

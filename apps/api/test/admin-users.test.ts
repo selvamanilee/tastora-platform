@@ -8,7 +8,7 @@ describe('user administration', () => {
     t = await startApp();
   });
   beforeEach(() => t.reset());
-  afterAll(() => t.app.close());
+  afterAll(() => t.close());
 
   it('is closed to visitors and customers', async () => {
     await t.client('admin').send('get', '/admin/users').expect(401);
