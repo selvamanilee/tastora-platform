@@ -100,6 +100,36 @@ is the order it already made.
 | `PRICE_CHANGED`                                                                                                     | Get a new quote and show it                                                                |
 | `CART_EMPTY`, `RESTAURANT_UNAVAILABLE`, `RESTAURANT_CLOSED`, `ITEMS_UNAVAILABLE`, `ORDER_TOO_LARGE`, `OUT_OF_RANGE` | The cart cannot be ordered as it is. Quotes and carts list the same codes under `problems` |
 
+### Payments
+
+| Endpoint                             | Purpose                                                       |
+| ------------------------------------ | ------------------------------------------------------------- |
+| `POST /payments/create`              | Pay an order in cash, or get what Razorpay's checkout needs   |
+| `POST /payments/verify`              | Confirm what Razorpay's checkout told the browser             |
+| `GET /payments/:id`                  | One of your own payments, with its attempts and refunds       |
+| `POST /payments/webhook/razorpay`    | For Razorpay only. Needs `x-razorpay-signature`               |
+| `POST /payments/:id/refund`          | Refund all or part of an attempt. Needs `payments:manage`     |
+| `GET /admin/payments`, `/:id`        | Search payments. Needs `payments:read`                        |
+| `GET /admin/refunds`                 | Every refund, by status. Needs `payments:read`                |
+| `GET /admin/reconciliations`         | Daily comparisons, and one with `/:id`. Needs `payments:read` |
+| `POST /admin/reconciliations`        | Compare a day now. Answers 202. Needs `payments:manage`       |
+| `GET`, `PUT /admin/payment-settings` | Who may pay in cash. Needs `charges:manage`                   |
+
+`POST /payments/create` answers with the order, and with `checkout` when there is something to pay
+online. Calling it again returns the same Razorpay order. No request carries an amount to charge. A
+refund carries an `id`, a UUID made once for each intended refund: send the same one when retrying.
+
+| Error                                    | Meaning                                                                |
+| ---------------------------------------- | ---------------------------------------------------------------------- |
+| `ORDER_LAPSED`                           | The time to pay has passed                                             |
+| `CASH_UNAVAILABLE`, `ONLINE_UNAVAILABLE` | This way of paying is not offered. The message says why                |
+| `PAYMENT_CONFIRMING`                     | A payment is still being confirmed. Do not start another               |
+| `PAYMENTS_UNAVAILABLE`                   | Razorpay could not be reached. Try again                               |
+| `PAYMENT_NOT_VERIFIED`                   | The signature does not belong to this payment                          |
+| `BAD_SIGNATURE`                          | A webhook that Razorpay did not sign                                   |
+| `REFUND_TOO_LARGE`, `REFUND_EXISTS`      | More than is left to refund, or the id was used for a different refund |
+| `DAY_AHEAD`                              | The day to compare has not begun                                       |
+
 ### Restaurant owners
 
 These endpoints need `restaurant:manage`, and work on the signed-in owner's own restaurant. Only

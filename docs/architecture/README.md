@@ -19,6 +19,7 @@ flowchart LR
 | `@tastora/config`                             | Environment validation, root `.env` loading, Next.js config   |
 | `@tastora/api-client`                         | Typed fetch client; React hooks under `/react`                |
 | `@tastora/ui`                                 | Design tokens and components, following shadcn/ui conventions |
+| `@tastora/fake-razorpay`                      | A stand-in for Razorpay, for local work and tests only        |
 | `@tastora/eslint-config`, `@tastora/tsconfig` | Shared tooling                                                |
 
 API modules live in `apps/api/src/<module>`. A module's folder is created with its first feature, so
@@ -116,8 +117,34 @@ real state of its own.
   Then it copies names, prices, rates and the address into the order and empties the cart. A database
   constraint also checks that the parts add up to the total.
 - **Orders are snapshots.** They never read the menu, the address book or the settings again.
-- **Coupon terms cannot be changed**, only switched on and off. A use counts once its order is placed. If
-  the order is still unpaid after 30 minutes, the use is given back.
+- **Coupon terms cannot be changed**, only switched on and off. A use counts from checkout, and is
+  given back only when the order is cancelled for not being paid.
+
+## Payments
+
+- **Card details never reach Tastora.** They are typed into Razorpay's own window. Tastora stores
+  Razorpay's references, the method (such as `upi`), amounts and failure reasons. To prefill the
+  window, the customer's name, email and phone number are given to Razorpay.
+- **An order is paid when Razorpay says so, not the browser.** The browser's result must carry a valid
+  signature, and the API then reads the payment from Razorpay itself.
+- **All news goes through one place**, `payments/ledger.service.ts`, whether it comes from the browser, a
+  webhook, a job or reconciliation. It locks the order and only moves a payment forward, so repeated or
+  out-of-order news changes nothing. Unique references, webhook event ids and an index that allows one
+  paid payment for each order back this up in the database.
+- **Customers have 30 minutes to pay.** Five minutes later the order becomes `payment_failed`, but only
+  after Razorpay has been asked about it. Money that still arrives for an order that no longer needs
+  it, such as a second or late payment, is refunded automatically.
+- **A refund is saved before it is sent**, and its id is Razorpay's idempotency key. If Razorpay cannot
+  be reached it stays `pending` and is sent again; the money cannot go back twice. A refund does not
+  change the order's status. Cash is not refunded through Tastora.
+- **Cash on delivery** has three settings: on or off, the largest order, and how many orders a customer
+  must have paid online first.
+- **Jobs run inside the API**, every minute under a Redis lock, because the worker has no database
+  access. They settle unpaid orders, send waiting refunds, check slow ones, and after 3 am Indian time
+  compare the day before with Razorpay.
+- **Reconciliation** adds news that got lost, and reports different amounts, payments Razorpay does not
+  list, and money Razorpay received for something else. It compares payments and refunds, not the
+  settlements Razorpay pays into the bank account.
 
 ## Files
 
@@ -141,9 +168,9 @@ Unused uploads expire after a day.
   location is more exact. An address is accepted within 40 km of its PIN code's known positions, and
   the delivery fee depends on that position.
 - Delivery distance is a straight line, not the road.
-- An order stops at `awaiting_payment`. Payment is Phase 6. The list of past orders, order numbers and
-  the restaurant's side are Phase 7. Phase 6 must decide what happens when a payment arrives for an
-  order whose coupon use was already given back.
+- A paid order stops at `placed`. The list of past orders, order numbers, cancelling and the
+  restaurant's side are Phase 7. Until then a paid order reaches no kitchen: do not take real money.
+- A cash payment stays `pending`. Phase 8 marks it paid when the rider hands it over.
 - Ordering needs a verified phone number, so an SMS provider is required before launch.
 
 - The `restaurant_staff` role exists but opens nothing yet. Only owners can use the portal.

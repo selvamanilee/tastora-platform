@@ -8,7 +8,7 @@ import request from 'supertest';
 import { RedisService } from '../src/cache/redis.service';
 import { Public } from '../src/auth/access.decorators';
 import { PrismaService } from '../src/database/prisma.service';
-import { startApp } from './support';
+import { startApp, type TestApp } from './support';
 
 const ALLOWED_ORIGIN = 'http://localhost:3000';
 
@@ -29,9 +29,10 @@ describe('API', () => {
   let prisma: PrismaService;
   let redis: RedisService;
   let port: number;
+  let close: TestApp['close'];
 
   beforeAll(async () => {
-    ({ app } = await startApp([FailingModule]));
+    ({ app, close } = await startApp([FailingModule]));
     port = (app.getHttpServer().address() as AddressInfo).port;
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
@@ -42,7 +43,7 @@ describe('API', () => {
     await redis.del(WORKER_HEARTBEAT_KEY);
   });
 
-  afterAll(() => app.close());
+  afterAll(() => close());
 
   const http = () => request(app.getHttpServer());
 

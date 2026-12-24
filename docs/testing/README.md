@@ -6,7 +6,7 @@
 | `pnpm test:integration` | API and worker against real services | PostgreSQL, Redis and storage; `TEST_DATABASE_URL`, `TEST_REDIS_URL`, `TEST_STORAGE_BUCKET` |
 | `pnpm test:e2e`         | Browser journeys, desktop and mobile | API, worker and all four web apps running, with seeded data                                 |
 
-The e2e tests also need `SMS_PROVIDER=console`, `DATABASE_URL` and `REDIS_URL`. They leave test
+The e2e tests also need the fake Razorpay (`pnpm payments:fake`), `SMS_PROVIDER=console`, `DATABASE_URL` and `REDIS_URL`. They leave test
 accounts, restaurants and hidden cuisines behind, so run them against a development database only.
 
 Integration tests **delete data** in the services that the `TEST_` variables name. They never read
@@ -24,3 +24,9 @@ Arabian Sea, so that they do not see each other's.
 
 Checkout tests use Androth, an island with a PIN code of its own, because an address needs a real one.
 The administrator's test saves the charges unchanged, since every test shares them.
+
+Payment tests use `@tastora/fake-razorpay`, which speaks as much of Razorpay's API as Tastora uses: signed
+results and webhooks, refunds, outages and lost answers. It is written from Razorpay's published
+behaviour, so it cannot show where the real service differs. Before launch, pay, fail and refund once in
+Razorpay's own test mode. The background jobs do not run by themselves when `NODE_ENV` is `test`; tests
+call them.

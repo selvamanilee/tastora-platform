@@ -17,21 +17,26 @@ pnpm --filter api prisma migrate dev --name describe_the_change
 
 Tables arrive with the phase that uses them.
 
-| Tables                                                          | Purpose                                                             |
-| --------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `cuisines`                                                      | Reference data                                                      |
-| `users`, `roles`, `user_roles`                                  | Accounts. The six roles are inserted by a migration                 |
-| `sessions`, `refresh_tokens`                                    | Signed-in devices and their single-use tokens, stored as hashes     |
-| `audit_logs`                                                    | Who changed what. Append-only. No actor means the command line      |
-| `restaurants`, `restaurant_cuisines`, `restaurant_documents`    | Restaurants and their approval. Files are in the storage            |
-| `restaurant_branches`, `operating_hours`, `branch_holidays`     | Where and when they cook                                            |
-| `menu_categories`, `food_items`, `food_variants`, `food_addons` | The menu. Prices are in paise                                       |
-| `branch_unavailable_items`                                      | A row means sold out at that branch                                 |
-| `carts`, `cart_items`, `cart_item_addons`                       | One cart per person. No prices                                      |
-| `addresses`                                                     | Where customers want food delivered                                 |
-| `coupons`, `coupon_redemptions`                                 | Coupons, and the orders that used them                              |
-| `charge_settings`                                               | Fees and tax rates. Always exactly one row                          |
-| `orders`, `order_items`, `order_item_addons`                    | Copies of everything as it was ordered. Never updated from the menu |
+| Tables                                                          | Purpose                                                               |
+| --------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `cuisines`                                                      | Reference data                                                        |
+| `users`, `roles`, `user_roles`                                  | Accounts. The six roles are inserted by a migration                   |
+| `sessions`, `refresh_tokens`                                    | Signed-in devices and their single-use tokens, stored as hashes       |
+| `audit_logs`                                                    | Who changed what. Append-only. No actor means the command line        |
+| `restaurants`, `restaurant_cuisines`, `restaurant_documents`    | Restaurants and their approval. Files are in the storage              |
+| `restaurant_branches`, `operating_hours`, `branch_holidays`     | Where and when they cook                                              |
+| `menu_categories`, `food_items`, `food_variants`, `food_addons` | The menu. Prices are in paise                                         |
+| `branch_unavailable_items`                                      | A row means sold out at that branch                                   |
+| `carts`, `cart_items`, `cart_item_addons`                       | One cart per person. No prices                                        |
+| `addresses`                                                     | Where customers want food delivered                                   |
+| `coupons`, `coupon_redemptions`                                 | Coupons, and the orders that used them                                |
+| `charge_settings`                                               | Fees and tax rates. Always exactly one row                            |
+| `orders`, `order_items`, `order_item_addons`                    | Copies of everything as it was ordered. Never updated from the menu   |
+| `payments`                                                      | How an order is paid: online or cash. At most one paid for each order |
+| `payment_attempts`, `refunds`                                   | Each try at paying online, and the money sent back from it            |
+| `payment_webhook_events`                                        | Ids of Razorpay events already handled                                |
+| `payment_settings`                                              | Who may pay in cash. Always exactly one row                           |
+| `reconciliation_runs`, `reconciliation_issues`                  | Daily comparisons with Razorpay, and what did not match               |
 
 ## Areas and PIN codes
 

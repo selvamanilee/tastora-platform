@@ -2,10 +2,11 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 5 of 12 (cart and checkout).** Customers find restaurants that deliver to them, fill a
-cart, use coupons and place an order at a price the API works out. Owners manage their restaurant and
-menu; administrators approve restaurants, make coupons and set fees and tax rates. Payment arrives in
-Phase 6: until then an order waits for payment and the restaurant is not told about it.
+**Status: Phase 6 of 12 (payments).** Customers find restaurants that deliver to them, fill a cart, use
+coupons, and pay online through Razorpay or in cash on delivery. Owners manage their restaurant and
+menu; administrators approve restaurants, make coupons, set fees and tax rates, refund payments and
+compare each day with Razorpay's records. Restaurants receive orders in Phase 7: until then nobody is
+told to cook.
 
 | App                   | Port | What it is                      |
 | --------------------- | ---- | ------------------------------- |
@@ -44,6 +45,18 @@ pnpm --filter api admin:grant you@example.com
 
 Sign in at <http://localhost:3004>. Phone sign-in works locally too: codes appear in the API's log.
 
+### Pay locally
+
+Cash on delivery works at once. To pay online without a Razorpay account, remove the `#` from the four
+fake `RAZORPAY_` values in `.env`, restart the API, and run the stand-in beside it:
+
+```bash
+pnpm payments:fake
+```
+
+Its window has buttons to pay, to fail and to close. To use Razorpay's own test mode instead, see
+[Payments in production](docs/deployment/README.md#payments).
+
 Start one app with `pnpm turbo run dev --filter=customer-web`. The API documentation is at
 <http://localhost:3001/api/docs>.
 
@@ -55,7 +68,7 @@ start the web apps.
 ```bash
 pnpm lint && pnpm typecheck && pnpm test
 pnpm test:integration   # needs PostgreSQL, Redis and storage
-pnpm test:e2e           # needs everything running
+pnpm test:e2e           # needs everything running, and pnpm payments:fake
 ```
 
 ## Documentation
