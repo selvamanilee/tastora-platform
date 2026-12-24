@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+@import '@tastora/ui/theme.css';
+
+/* A stainless steel plate: brushed face, raised rim. */
+.thali {
+  background: radial-gradient(circle, #e9eef0 0 60%, #d3dbdf 66%, #f6f9fa 67.5%, #c3ccd1 70.5%);
+  box-shadow: 0 1.75rem 3rem -1rem rgb(110 66 0 / 45%);
+}
+
+.katori {
+  background: #cfd8dc;
+  box-shadow:
+    0 0 0 4px #f8fafb,
+    0 0 0 5.5px #aab5bb,
+    0 0.5rem 0.75rem rgb(40 55 62 / 30%),
+    inset 0 0.375rem 0.5rem rgb(0 0 0 / 18%);
+}
+
+.rice {
+  background: radial-gradient(circle at 42% 36%, #ffffff 0 30%, transparent 62%), #f3efe2;
+  box-shadow: 0 0.25rem 0.75rem rgb(40 55 62 / 18%);
+}

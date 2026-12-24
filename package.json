@@ -1,0 +1,30 @@
+{
+  "name": "tastora",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
+    "test:e2e": "pnpm --filter e2e test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:migrate": "pnpm --filter api prisma migrate deploy",
+    "db:seed": "pnpm --filter api db:seed",
+    "services:up": "podman compose --env-file .env -f infrastructure/podman/compose.yaml up -d postgres redis",
+    "stack:up": "podman compose --env-file .env -f infrastructure/podman/compose.yaml up -d --build",
+    "stack:down": "podman compose --env-file .env -f infrastructure/podman/compose.yaml down"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "typescript": "~6.0.3"
+  }
+}

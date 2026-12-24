@@ -1,0 +1,34 @@
+{
+  "name": "worker",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test:integration": "jest"
+  },
+  "dependencies": {
+    "@tastora/config": "workspace:*",
+    "@tastora/types": "workspace:*",
+    "bullmq": "^6.9.1",
+    "ioredis": "^5.11.1",
+    "pino": "^10.4.0"
+  },
+  "devDependencies": {
+    "@tastora/eslint-config": "workspace:*",
+    "@tastora/tsconfig": "workspace:*",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "eslint": "^9.39.5",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.20.0",
+    "typescript": "~6.0.3"
+  }
+}

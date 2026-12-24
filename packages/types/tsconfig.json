@@ -1,0 +1,1 @@
+{ "extends": "@tastora/tsconfig/library.json", "include": ["src"] }

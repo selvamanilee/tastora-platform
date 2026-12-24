@@ -1,0 +1,5 @@
+{
+  "extends": "@tastora/tsconfig/react.json",
+  "compilerOptions": { "types": ["node", "jest", "react"] },
+  "include": ["src"]
+}

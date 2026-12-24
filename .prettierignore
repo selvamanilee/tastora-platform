@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+**/dist
+**/.next
+**/.turbo
+**/next-env.d.ts
+apps/api/src/generated
+infrastructure/database/migrations
+playwright-report
+test-results

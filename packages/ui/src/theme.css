@@ -1,0 +1,73 @@
+/*
+ * Tastora design tokens. Token names follow shadcn/ui, so its components work unchanged.
+ * Colours come from an Indian kitchen: banana leaf, turmeric, kokum, steel, rice, chilli.
+ */
+@source './';
+
+:root {
+  --leaf: #0b5d3b;
+  --leaf-deep: #06331f;
+  --turmeric: #ffc02e;
+  --kokum: #7d1842;
+  --steel: #dfe5e8;
+  --steel-deep: #5a666d;
+  --rice: #ffffff;
+  --chilli: #b3261e;
+
+  --background: var(--rice);
+  --foreground: var(--leaf-deep);
+  --muted: #eef2f3;
+  --muted-foreground: var(--steel-deep);
+  --primary: var(--leaf);
+  --primary-foreground: var(--rice);
+  --destructive: var(--chilli);
+  --border: #cdd6da;
+  --ring: var(--leaf);
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --font-sans: 'Anek Latin Variable', system-ui, sans-serif;
+
+  --color-leaf: var(--leaf);
+  --color-leaf-deep: var(--leaf-deep);
+  --color-turmeric: var(--turmeric);
+  --color-kokum: var(--kokum);
+  --color-steel: var(--steel);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+
+  --radius-md: var(--radius);
+}
+
+@layer base {
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+  }
+}
+
+/* Headlines use Anek's width axis: wide and heavy, like hand-painted shop lettering. */
+@utility display-type {
+  font-weight: 750;
+  font-stretch: 118%;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}

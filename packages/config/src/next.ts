@@ -1,0 +1,32 @@
+import { loadRootEnvFile } from './env-file';
+
+const LOCAL_API_URL = 'http://localhost:3001';
+
+/** The Next.js configuration shared by all four web apps. */
+export function createNextConfig() {
+  loadRootEnvFile();
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (!apiUrl && process.env.VERCEL) {
+    throw new Error('Set NEXT_PUBLIC_API_URL in the Vercel project before deploying.');
+  }
+
+  return {
+    reactStrictMode: true,
+    poweredByHeader: false,
+    // These two stop `next dev` writing an AGENTS.md into every app.
+    agentRules: false,
+    experimental: { agentUpgrade: false },
+    transpilePackages: ['@tastora/ui', '@tastora/api-client'],
+    env: { NEXT_PUBLIC_API_URL: apiUrl ?? LOCAL_API_URL },
+    headers: async () => [
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        ],
+      },
+    ],
+  };
+}

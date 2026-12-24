@@ -1,0 +1,45 @@
+import { Controller, Get, Header, HttpStatus, Res } from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
+import type { Response } from 'express';
+import { LivenessDto, PlatformStatusDto } from './health.dto';
+import { HealthService } from './health.service';
+
+@ApiTags('Health')
+@Controller('health')
+export class HealthController {
+  constructor(private readonly health: HealthService) {}
+
+  @Get()
+  @SkipThrottle()
+  @ApiOperation({ summary: 'Liveness: the API process is running' })
+  @ApiOkResponse({ type: LivenessDto })
+  live(): LivenessDto {
+    return { status: 'ok' };
+  }
+
+  @Get('ready')
+  @SkipThrottle()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Readiness: 503 unless PostgreSQL and Redis are reachable' })
+  @ApiOkResponse({ type: PlatformStatusDto })
+  @ApiServiceUnavailableResponse({ type: PlatformStatusDto })
+  async ready(@Res({ passthrough: true }) response: Response): Promise<PlatformStatusDto> {
+    const status = await this.health.check();
+    if (status.status === 'down') response.status(HttpStatus.SERVICE_UNAVAILABLE);
+    return status;
+  }
+
+  @Get('status')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'State of each service, for status displays. Always 200' })
+  @ApiOkResponse({ type: PlatformStatusDto })
+  status(): Promise<PlatformStatusDto> {
+    return this.health.check();
+  }
+}

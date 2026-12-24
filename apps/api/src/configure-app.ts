@@ -1,0 +1,37 @@
+import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
+import { Logger } from 'nestjs-pino';
+import { ENV, type Env } from './config/config.module';
+import { SocketIoAdapter } from './realtime/socket-io.adapter';
+
+/** Everything main.ts and the integration tests must set up identically. */
+export function configureApp(app: NestExpressApplication): Env {
+  const env = app.get<Env>(ENV);
+
+  app.useLogger(app.get(Logger));
+  // One proxy hop (Nginx) in front, so rate limits see the client's address.
+  // Loopback and private peers only: a direct client cannot spoof X-Forwarded-For.
+  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  app.use(helmet());
+  app.enableCors({
+    origin: env.CORS_ORIGINS,
+    credentials: true,
+    exposedHeaders: ['x-request-id'],
+  });
+  app.setGlobalPrefix('api/v1');
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+  );
+  app.useWebSocketAdapter(new SocketIoAdapter(app, env.CORS_ORIGINS));
+  app.enableShutdownHooks();
+
+  const document = SwaggerModule.createDocument(
+    app,
+    new DocumentBuilder().setTitle('Tastora API').setVersion('1').addBearerAuth().build(),
+  );
+  SwaggerModule.setup('api/docs', app, document);
+
+  return env;
+}
