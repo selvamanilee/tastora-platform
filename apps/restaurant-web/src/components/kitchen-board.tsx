@@ -16,6 +16,8 @@ import {
   ProblemNotice,
   QueryView,
   SelectField,
+  Switch,
+  useChime,
   useForm,
 } from '@tastora/ui';
 import { useState } from 'react';
@@ -39,9 +41,19 @@ const PREP_MINUTES = [10, 15, 20, 30, 45, 60, 90];
 export function KitchenBoard() {
   const query = useRestaurantOrders(QUEUE);
   const waiting = query.data?.items.filter(({ status }) => status === 'placed') ?? [];
+  const chime = useChime(query.data && waiting.map(({ id }) => id));
   return (
     <>
       <OrdersNav current="queue" />
+      <div className="mb-6 flex items-center gap-3">
+        <span>Sound for new orders</span>
+        <Switch
+          checked={chime.isOn}
+          label="Sound for new orders"
+          text={chime.isOn ? 'On' : 'Off'}
+          onChange={chime.toggle}
+        />
+      </div>
       {query.data && <NewsList except={waiting.map(({ id }) => id)} />}
       {query.data && query.error && (
         <div className="mb-6">

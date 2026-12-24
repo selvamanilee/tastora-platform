@@ -89,6 +89,7 @@ export const adminDeliveryPartnerListQuerySchema = z.strictObject({
 });
 
 /** What a browser sends over Socket.IO to follow an order. */
+export const startLiveSchema = z.strictObject({ accessToken: z.string().max(2000) });
 export const trackOrderSchema = z.strictObject({
   orderId: z.uuid(),
   accessToken: z.string().max(2000),

@@ -27,18 +27,25 @@ async function withRedis<T>(work: (redis: Redis) => Promise<T>): Promise<T> {
   }
 }
 
-/** Reads the last text message. Needs the API to run with SMS_PROVIDER=console. */
-export async function readCode(phone: string): Promise<string> {
-  const message = await withRedis((redis) => redis.get(`dev:sms:+91${phone}`));
+async function findCode(key: string): Promise<string> {
+  const message = await withRedis((redis) => redis.get(key));
   const code = /\d{6}/.exec(message ?? '')?.[0];
-  if (!code) throw new Error('No code found. Is the API running with SMS_PROVIDER=console?');
+  if (!code) throw new Error('No code found. Do both providers in .env say `console`?');
   return code;
 }
+/** From the last text message. Needs the API to run with SMS_PROVIDER=console. */
+export const readCode = (phone: string) => findCode(`dev:sms:+91${phone}`);
+/** From the last email. Needs the API to run with EMAIL_PROVIDER=console. */
+export const readEmailCode = (email: string) => findCode(`dev:email:${email}`);
+
+/** The last news that the worker sent someone. */
+export const readNews = (channel: 'email' | 'sms', to: string) =>
+  withRedis((redis) => redis.get(`dev:news:${channel}:${to}`));
 
 /** All tests share one address, so repeated runs would otherwise use up its hourly allowance. */
 export const clearLimits = () =>
   withRedis(async (redis) => {
-    const keys = await redis.keys('limit:*');
+    const keys = [...(await redis.keys('limit:*')), ...(await redis.keys('throttle:*'))];
     if (keys.length) await redis.del(keys);
   });
 

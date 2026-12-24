@@ -17,6 +17,7 @@ import { ApiException } from '../common/api-exception';
 import { dayInIndia, startOfDay } from '../common/india';
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
+import { AssignmentsService } from '../ordering/assignments.service';
 import { lockOrder, OrderStatusService } from '../ordering/order-status.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { notFound } from '../restaurants/restaurant-access.service';
@@ -43,6 +44,7 @@ export class DeliveryJobsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly status: OrderStatusService,
+    private readonly assignments: AssignmentsService,
     private readonly limiter: AttemptLimiter,
     private readonly realtime: RealtimeGateway,
     private readonly accounts: PartnerAccountsService,
@@ -77,6 +79,7 @@ export class DeliveryJobsService {
         throw conflict('OFFER_GONE', 'This offer is over. We’ll send you the next one.');
       }
       await tx.deliveryPartner.update({ where: { id: partner.id }, data: { missedOffers: 0 } });
+      await this.assignments.announceAcceptance(tx, id);
     });
     return this.current(userId);
   }
@@ -91,10 +94,11 @@ export class DeliveryJobsService {
         );
       }
       if (status !== 'offered' && status !== 'accepted') return;
-      await tx.deliveryAssignment.updateMany({
-        where: { id, status },
-        data: { status: status === 'offered' ? 'declined' : 'released', endedAt: new Date() },
-      });
+      await this.assignments.end(
+        tx,
+        { id, status },
+        status === 'offered' ? 'declined' : 'released',
+      );
     });
     return this.current(userId);
   }

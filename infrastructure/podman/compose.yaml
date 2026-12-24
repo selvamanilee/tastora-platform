@@ -7,6 +7,17 @@ x-backend-env:
   NODE_ENV: development
   LOG_LEVEL: ${LOG_LEVEL:-info}
   REDIS_URL: redis://redis:6379
+  DATABASE_URL: &database-url postgresql://${POSTGRES_USER:-tastora}:${POSTGRES_PASSWORD:-tastora_local}@postgres:5432/${POSTGRES_DB:-tastora}
+  SMS_PROVIDER: ${SMS_PROVIDER:-console}
+  TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+  TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+  TWILIO_FROM: ${TWILIO_FROM:-}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+  SMTP_URL: ${SMTP_URL:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
+  WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
+  WEB_PUSH_CONTACT: ${WEB_PUSH_CONTACT:-}
 
 x-storage-env: &storage-env
   STORAGE_ENDPOINT: http://storage:8333
@@ -67,7 +78,7 @@ services:
     environment:
       <<: *storage-env
       CORS_ORIGINS: &cors-origins ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:3003,http://localhost:3004}
-      DATABASE_URL: &database-url postgresql://${POSTGRES_USER:-tastora}:${POSTGRES_PASSWORD:-tastora_local}@postgres:5432/${POSTGRES_DB:-tastora}
+      DATABASE_URL: *database-url
     depends_on:
       postgres: { condition: service_healthy }
     restart: on-failure
@@ -79,9 +90,7 @@ services:
     environment:
       <<: [*backend-env, *storage-env]
       API_PORT: '3001'
-      DATABASE_URL: *database-url
       AUTH_SECRET: ${AUTH_SECRET:-local-only-change-me-0123456789abcdef}
-      SMS_PROVIDER: ${SMS_PROVIDER:-console}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
@@ -108,8 +117,13 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/podman/worker.Containerfile
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      CUSTOMER_APP_URL: ${CUSTOMER_APP_URL:-http://localhost:3000}
+      PARTNER_APP_URL: ${PARTNER_APP_URL:-http://localhost:3002}
+      DELIVERY_APP_URL: ${DELIVERY_APP_URL:-http://localhost:3003}
     depends_on:
+      postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     restart: unless-stopped
 

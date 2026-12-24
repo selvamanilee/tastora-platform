@@ -98,6 +98,11 @@ import {
   reviewPageSchema,
   type RiderLocationInput,
   type SendOtpInput,
+  type SendEmailCodeInput,
+  type ConfirmEmailInput,
+  type ContactSettingsInput,
+  contactSettingsSchema,
+  type PushDeviceInput,
   sessionListSchema,
   type SetHolidaysInput,
   type SetHoursInput,
@@ -410,6 +415,14 @@ export function createApiClient(baseUrl: string, app: AppName) {
       sendAsUser('/notifications', { schema: notificationListSchema, signal }),
     readNotifications: (until: string) =>
       save('POST', '/notifications/read', notificationListSchema, { until }),
+    getContactSettings: (signal?: AbortSignal) =>
+      sendAsUser('/notifications/settings', { schema: contactSettingsSchema, signal }),
+    updateContactSettings: (input: ContactSettingsInput) =>
+      save('PATCH', '/notifications/settings', contactSettingsSchema, input),
+    addPushDevice: (input: PushDeviceInput) =>
+      save('POST', '/notifications/devices', nothing, input),
+    removePushDevice: (endpoint: string) =>
+      save('DELETE', '/notifications/devices', nothing, { endpoint }),
     listTickets: (query: TicketListQuery, signal?: AbortSignal) =>
       sendAsUser(`/support/tickets${toQuery(query)}`, { schema: ticketPageSchema, signal }),
     getTicket: (id: string, signal?: AbortSignal) =>
@@ -444,6 +457,10 @@ export function createApiClient(baseUrl: string, app: AppName) {
       sendAsUser('/auth/me', { method: 'PATCH', body: input, schema: currentUserSchema }),
     linkPhone: (input: VerifyOtpInput) =>
       sendAsUser('/auth/me/phone', { method: 'PUT', body: input, schema: currentUserSchema }),
+    sendEmailCode: (input: SendEmailCodeInput) =>
+      save('POST', '/auth/me/email-code', otpSentSchema, input),
+    confirmEmail: (input: ConfirmEmailInput) =>
+      save('PUT', '/auth/me/email', currentUserSchema, input),
     listSessions: (signal?: AbortSignal) =>
       sendAsUser('/auth/sessions', { schema: sessionListSchema, signal }),
     endSession: (id: string) =>

@@ -1,7 +1,12 @@
 import { hash, verify } from '@node-rs/argon2';
 import { HttpStatus, Injectable, type OnModuleInit } from '@nestjs/common';
-import type { LoginInput, RegisterInput, VerifyOtpInput } from '@tastora/schemas';
-import { APP_ROLES, type AppName } from '@tastora/types';
+import type {
+  ConfirmEmailInput,
+  LoginInput,
+  RegisterInput,
+  VerifyOtpInput,
+} from '@tastora/schemas';
+import { APP_ROLES, type AppName, type CurrentUser, type OtpSent } from '@tastora/types';
 import { ApiException } from '../common/api-exception';
 import { isUniqueViolation } from '../database/errors';
 import { PrismaService } from '../database/prisma.service';
@@ -109,6 +114,30 @@ export class AuthService implements OnModuleInit {
     }
   }
 
+  /** Sends a code to the person's own address, or to a first one. */
+  async sendEmailCode(user: CurrentUser, email: string): Promise<OtpSent> {
+    checkOwnEmail(user, email);
+    return this.otp.sendByEmail(user.id, email);
+  }
+
+  async confirmEmail(user: CurrentUser, { email, code }: ConfirmEmailInput): Promise<void> {
+    checkOwnEmail(user, email);
+    await this.otp.verifyEmail(user.id, email, code);
+    try {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { email, emailConfirmedAt: new Date() },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        'EMAIL_TAKEN',
+        'This address belongs to another Tastora account.',
+      );
+    }
+  }
+
   private signIn(user: UserWithRoles, client: Client): Promise<IssuedSession> {
     if (user.status !== 'active') {
       throw new ApiException(
@@ -123,6 +152,16 @@ export class AuthService implements OnModuleInit {
     }
     return this.sessions.start(user.id, client.app, client.userAgent);
   }
+}
+
+/** An address signs people in, so replacing one takes more than being signed in. */
+function checkOwnEmail(user: CurrentUser, email: string): void {
+  if (!user.email || user.email === email) return;
+  throw new ApiException(
+    HttpStatus.CONFLICT,
+    'EMAIL_FIXED',
+    'Your account has another email address. Contact support to change it.',
+  );
 }
 
 const asCustomer = {

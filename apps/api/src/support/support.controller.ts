@@ -11,8 +11,9 @@ import {
   ticketSchema,
 } from '@tastora/schemas';
 import { Auth, type Principal } from '../auth/access.decorators';
+import { Frequent } from '../common/frequent';
 import { ApiContract, ValidBody, ValidQuery } from '../common/zod';
-import { audienceOf } from '../notifications/notifications.controller';
+import { audienceOf } from '../notifications/audience';
 import { type Requester, SupportService } from './support.service';
 
 const Id = () => Param('id', ParseUUIDPipe);
@@ -29,6 +30,7 @@ export class SupportController {
   constructor(private readonly support: SupportService) {}
 
   @Get()
+  @Frequent()
   @ApiOperation({ summary: 'Your questions, the latest first' })
   @ApiContract({ query: ticketListQuerySchema, response: ticketPageSchema })
   list(@Auth() principal: Principal, @ValidQuery(ticketListQuerySchema) query: TicketListQuery) {
@@ -43,6 +45,7 @@ export class SupportController {
   }
 
   @Get(':id')
+  @Frequent()
   @ApiOperation({ summary: 'One question, with its answers' })
   @ApiContract({ response: ticketSchema })
   get(@Auth() principal: Principal, @Id() id: string) {

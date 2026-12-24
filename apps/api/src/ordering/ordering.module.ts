@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AddressesService } from './addresses.service';
+import { AssignmentsService } from './assignments.service';
 import { CartController } from './cart.controller';
 import { CartService } from './cart.service';
 import { ChargesService } from './charges.service';
@@ -25,9 +26,11 @@ import { PaymentMethodsService } from './payment-methods.service';
     AddressesService,
     OrderViewsService,
     OrderStatusService,
+    AssignmentsService,
     PaymentMethodsService,
   ],
   exports: [
+    AssignmentsService,
     CartService,
     CommissionService,
     OrderStatusService,

@@ -14,6 +14,7 @@ import { ApiException } from '../common/api-exception';
 import { recordAudit } from '../common/audit';
 import { matchingPerson } from '../common/search';
 import { PrismaService } from '../database/prisma.service';
+import { AssignmentsService } from '../ordering/assignments.service';
 import type { Prisma } from '../generated/prisma/client';
 import { summaryParts, toOrderSummary } from '../orders/admin-order-views';
 import { notFound } from '../restaurants/restaurant-access.service';
@@ -24,7 +25,10 @@ const LATEST_ORDERS = 10;
 
 @Injectable()
 export class AdminUsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly assignments: AssignmentsService,
+  ) {}
 
   async list(query: UserListQuery): Promise<Page<UserSummary>> {
     const { search, role, status, page, pageSize } = query;
@@ -116,10 +120,11 @@ export class AdminUsersService {
         });
         await tx.deliveryPartner.updateMany({ where: { userId: id }, data: { isOnline: false } });
         // Someone else collects it. What is already on its way still has to arrive.
-        await tx.deliveryAssignment.updateMany({
-          where: { partner: { userId: id }, status: { in: ['offered', 'accepted'] } },
-          data: { status: 'released', endedAt: at },
-        });
+        await this.assignments.end(
+          tx,
+          { partner: { userId: id }, status: { in: ['offered', 'accepted'] } },
+          'released',
+        );
       }
       await recordAudit(tx, {
         actorId: actor.id,

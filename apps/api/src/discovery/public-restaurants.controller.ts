@@ -13,12 +13,12 @@ import {
 } from '@tastora/schemas';
 import { Public } from '../auth/access.decorators';
 import { ApiContract, ValidQuery } from '../common/zod';
-import { Browsing } from './browsing';
+import { Frequent } from '../common/frequent';
 import { PublicRestaurantsService } from './public-restaurants.service';
 
 @ApiTags('Discovery')
 @Public()
-@Browsing()
+@Frequent()
 @Controller('restaurants')
 export class PublicRestaurantsController {
   constructor(private readonly restaurants: PublicRestaurantsService) {}

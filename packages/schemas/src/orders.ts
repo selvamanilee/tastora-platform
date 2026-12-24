@@ -95,6 +95,7 @@ export const notificationListSchema = z.object({
       id: z.uuid(),
       orderId: z.uuid().nullable(),
       ticketId: z.uuid().nullable(),
+      title: z.string().nullable(),
       message: z.string(),
       createdAt: z.string(),
       isRead: z.boolean(),

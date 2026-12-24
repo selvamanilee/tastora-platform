@@ -52,6 +52,8 @@ export const STAFF_PERMISSIONS = [
   'charges:manage',
   'support:work',
   'reviews:moderate',
+  /** See what was sent to people, send it again, and change its wording. */
+  'messages:manage',
   'audit:read',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];

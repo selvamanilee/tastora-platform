@@ -1,11 +1,12 @@
 import { randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { EARTH_DIAMETER_METERS } from '@tastora/schemas';
+import { EARTH_DIAMETER_METERS, formatPaise } from '@tastora/schemas';
 import { RedisService } from '../cache/redis.service';
 import { RepeatedJobs } from '../common/repeated-jobs';
 import { ENV, type Env } from '../config/config.module';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AssignmentsService } from '../ordering/assignments.service';
 import { lockOrder } from '../ordering/order-status.service';
 import { lockPartner } from './partner-access';
 import { DeliveryPayService, tripPay } from './pay.service';
@@ -43,6 +44,7 @@ export class DispatchService extends RepeatedJobs {
     private readonly prisma: PrismaService,
     private readonly pay: DeliveryPayService,
     private readonly notifications: NotificationsService,
+    private readonly assignments: AssignmentsService,
   ) {
     super('dispatch', { env, redis }, EVERY_MS);
   }
@@ -64,12 +66,9 @@ export class DispatchService extends RepeatedJobs {
     for (const { id, partnerId, orderId } of late) {
       await this.prisma.$transaction(async (tx) => {
         const partner = await lockPartner(tx, partnerId);
-        const { count } = await tx.deliveryAssignment.updateMany({
-          where: { id, status: 'offered' },
-          data: { status: 'expired', endedAt: new Date() },
-        });
+        const ended = await this.assignments.end(tx, { id, status: 'offered' }, 'expired');
         // Answered at the last moment.
-        if (!count) return;
+        if (ended.length === 0) return;
         const missedOffers = partner.missedOffers + 1;
         const isAway = missedOffers >= MISSES_ALLOWED;
         await tx.deliveryPartner.update({
@@ -77,12 +76,13 @@ export class DispatchService extends RepeatedJobs {
           data: { missedOffers, ...(isAway && { isOnline: false }) },
         });
         if (!isAway || !partner.isOnline) return;
-        await this.notifications.add(tx, {
-          userId: partner.userId,
-          audience: 'delivery',
-          orderId,
-          message: `You missed ${missedOffers} offers in a row, so we took you offline.`,
-        });
+        await this.notifications.add(
+          tx,
+          'delivery_offline',
+          { count: String(missedOffers) },
+          { userId: partner.userId, audience: 'delivery' },
+          { orderId },
+        );
       });
     }
   }
@@ -90,16 +90,14 @@ export class DispatchService extends RepeatedJobs {
   /** The app reports a location all the time. Without one, it is closed or has no connection. */
   private async dropSilent(): Promise<void> {
     const silent = { updatedAt: { lt: ago(SILENT_AFTER_MS) } };
-    await this.prisma.deliveryAssignment.updateMany({
-      where: {
-        status: 'accepted',
-        OR: [
-          { partner: silent, acceptedAt: { lt: ago(SILENT_AFTER_MS) } },
-          { order: { status: 'ready' }, acceptedAt: { lt: ago(COLLECT_WITHIN_MS) } },
-        ],
-      },
-      data: { status: 'released', endedAt: new Date() },
-    });
+    const isLost = {
+      status: 'accepted' as const,
+      OR: [
+        { partner: silent, acceptedAt: { lt: ago(SILENT_AFTER_MS) } },
+        { order: { status: 'ready' as const }, acceptedAt: { lt: ago(COLLECT_WITHIN_MS) } },
+      ],
+    };
+    await this.prisma.$transaction((tx) => this.assignments.end(tx, isLost, 'released'));
     // Last, because it counts as a sign of life.
     await this.prisma.deliveryPartner.updateMany({
       where: { ...silent, isOnline: true },
@@ -121,18 +119,28 @@ export class DispatchService extends RepeatedJobs {
           // Either may have changed since they were matched.
           if (order.status !== 'preparing' && order.status !== 'ready') return false;
           if (partner.status !== 'approved' || !partner.isOnline) return false;
-          const { count } = await tx.deliveryAssignment.createMany({
+          const payPaise = tripPay(order.distanceMeters, pay);
+          const [offer] = await tx.deliveryAssignment.createManyAndReturn({
             data: {
               orderId,
               partnerId,
-              payPaise: tripPay(order.distanceMeters, pay),
+              payPaise,
               code: String(randomInt(10_000)).padStart(4, '0'),
               expiresAt: new Date(Date.now() + ANSWER_WITHIN_MS),
             },
             // The database allows one open assignment for each order and each partner.
             skipDuplicates: true,
           });
-          return count > 0;
+          if (!offer) return false;
+          await this.assignments.announceOffer(tx, offer.id);
+          await this.notifications.add(
+            tx,
+            'delivery_offer',
+            { restaurant: order.restaurantName, pay: formatPaise(payPaise) },
+            { userId: partner.userId, audience: 'delivery' },
+            { orderId },
+          );
+          return true;
         });
         if (isOffered) offered++;
       }

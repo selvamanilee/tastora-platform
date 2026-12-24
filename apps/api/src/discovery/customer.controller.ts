@@ -13,7 +13,7 @@ import {
 } from '@tastora/schemas';
 import { Auth, type Principal, Public } from '../auth/access.decorators';
 import { ApiContract, ValidBody, ValidQuery } from '../common/zod';
-import { Browsing } from './browsing';
+import { Frequent } from '../common/frequent';
 import { FavouritesService } from './favourites.service';
 import { ReviewsService } from './reviews.service';
 
@@ -31,7 +31,7 @@ export class CustomerController {
 
   @Get('restaurants/:id/reviews')
   @Public()
-  @Browsing()
+  @Frequent()
   @ApiOperation({ summary: 'Reviews of a restaurant, the latest first' })
   @ApiContract({ query: reviewPageQuerySchema, response: reviewPageSchema })
   listReviews(

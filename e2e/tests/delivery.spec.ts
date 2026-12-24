@@ -15,7 +15,7 @@ import {
 test.beforeEach(clearLimits);
 
 const PDF = { name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') };
-/** Tastora looks for a partner every ten seconds, and pages look again as often. */
+/** Tastora looks for a partner every ten seconds. */
 const SOON = { timeout: 25_000 };
 
 /** A signed-in partner who is approved and stands somewhere. */

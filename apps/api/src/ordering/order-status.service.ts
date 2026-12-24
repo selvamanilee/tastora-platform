@@ -1,9 +1,17 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { formatOrderNumber } from '@tastora/schemas';
-import type { OrderActor, OrderStatus, OrderStopReason } from '@tastora/types';
+import type {
+  LiveEventName,
+  NotificationKind,
+  OrderActor,
+  OrderStatus,
+  OrderStopReason,
+} from '@tastora/types';
 import { ApiException } from '../common/api-exception';
 import type { Order as OrderRow, Prisma } from '../generated/prisma/client';
+import { type Listener, LiveEventsService } from '../live/live-events.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AssignmentsService } from './assignments.service';
 import { canMove, isStopped } from './order-moves';
 import { shareOf } from './pricing';
 import { refundable } from './refundable';
@@ -44,7 +52,11 @@ const NOW: Record<OrderStatus, string> = {
  */
 @Injectable()
 export class OrderStatusService {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly assignments: AssignmentsService,
+    private readonly live: LiveEventsService,
+  ) {}
 
   /** The first line of a new order's history. */
   async begin(tx: Tx, order: OrderRow): Promise<void> {
@@ -87,26 +99,29 @@ export class OrderStatusService {
 
     // An order that was answered is not new any more.
     if (order.status === 'placed') await this.notifications.settle(tx, orderId, 'partner');
-    const ownerId = order.branch.restaurant.ownerId;
+    const customer: Listener = { userId: order.customerId, audience: 'customer' };
+    const restaurant: Listener = { userId: order.branch.restaurant.ownerId, audience: 'partner' };
     // Nobody at the restaurant knows of an order that was never placed.
-    const forRestaurant =
-      order.placedAt || to === 'placed' ? newsForRestaurant(order, to, actor) : null;
-    const forCustomer = newsForCustomer(order, to, actor);
+    const isKnown = order.placedAt !== null || to === 'placed';
+    const event = EVENTS[to];
+    if (event) {
+      await this.live.add(tx, event, orderId, [
+        customer,
+        ...(isKnown ? [restaurant] : []),
+        ...(await this.rider(tx, orderId)),
+      ]);
+    }
+    const forRestaurant = isKnown ? newsForRestaurant(to, actor) : null;
+    const forCustomer = newsForCustomer(to, actor);
+    const { restaurantName, branchName } = order;
+    const number = formatOrderNumber(order.number);
     if (forRestaurant) {
-      await this.notifications.add(tx, {
-        userId: ownerId,
-        audience: 'partner',
-        orderId,
-        message: forRestaurant,
-      });
+      const values = { order: number, branch: branchName };
+      await this.notifications.add(tx, forRestaurant, values, restaurant, { orderId });
     }
     if (forCustomer) {
-      await this.notifications.add(tx, {
-        userId: order.customerId,
-        audience: 'customer',
-        orderId,
-        message: forCustomer,
-      });
+      const values = { restaurant: restaurantName };
+      await this.notifications.add(tx, forCustomer, values, customer, { orderId });
     }
     return refunds;
   }
@@ -133,24 +148,29 @@ export class OrderStatusService {
     });
   }
 
-  /** Frees the delivery partner who was asked or on the way to collect it. */
-  private async sendRiderAway(tx: Tx, { id, number }: OrderRow): Promise<void> {
-    const open = await tx.deliveryAssignment.findFirst({
-      where: { orderId: id, status: { in: ['offered', 'accepted'] } },
+  /** Whoever collects the order, did, or no longer has to because it stopped. */
+  private async rider(tx: Tx, orderId: string): Promise<Listener[]> {
+    const last = await tx.deliveryAssignment.findFirst({
+      where: { orderId, status: { notIn: ['offered', 'declined', 'expired', 'released'] } },
+      orderBy: { offeredAt: 'desc' },
       include: { partner: { select: { userId: true } } },
     });
-    if (!open) return;
-    await tx.deliveryAssignment.update({
-      where: { id: open.id },
-      data: { status: 'cancelled', endedAt: new Date() },
-    });
-    if (open.status !== 'accepted') return;
-    await this.notifications.add(tx, {
-      userId: open.partner.userId,
-      audience: 'delivery',
-      orderId: id,
-      message: `Order ${formatOrderNumber(number)} was cancelled. You don’t need to collect it.`,
-    });
+    return last ? [{ userId: last.partner.userId, audience: 'delivery' }] : [];
+  }
+
+  /** Frees the delivery partner who was asked or on the way to collect it. */
+  private async sendRiderAway(tx: Tx, { id: orderId, number }: OrderRow): Promise<void> {
+    const open = { orderId, status: { in: ['offered' as const, 'accepted' as const] } };
+    for (const { partnerUserId, wasAccepted } of await this.assignments.end(
+      tx,
+      open,
+      'cancelled',
+    )) {
+      if (!wasAccepted) continue;
+      const rider: Listener = { userId: partnerUserId, audience: 'delivery' };
+      const values = { order: formatOrderNumber(number) };
+      await this.notifications.add(tx, 'delivery_cancelled', values, rider, { orderId });
+    }
   }
 
   /** Lets go of payments that did not happen, and sets aside what did to go back. */
@@ -176,46 +196,52 @@ export class OrderStatusService {
   }
 }
 
-type Named = Pick<OrderRow, 'number' | 'restaurantName' | 'branchName'>;
+const EVENTS: Record<OrderStatus, LiveEventName | null> = {
+  // Only its customer knows of it, and their page is waiting for the answer.
+  awaiting_payment: null,
+  placed: 'order.created',
+  accepted: 'order.accepted',
+  preparing: 'order.preparing',
+  ready: 'order.ready',
+  picked_up: 'order.picked_up',
+  delivered: 'order.delivered',
+  undelivered: 'order.undelivered',
+  payment_failed: 'order.payment_failed',
+  rejected: 'order.rejected',
+  cancelled: 'order.cancelled',
+};
 
-function newsForRestaurant(order: Named, to: OrderStatus, actor: OrderActor): string | null {
-  const name = `Order ${formatOrderNumber(order.number)}`;
-  if (to === 'placed') return `${name} is new at ${order.branchName}.`;
-  if (to === 'cancelled' && actor === 'customer') return `${name} was cancelled by the customer.`;
-  if (to === 'cancelled' && actor === 'staff') return `${name} was cancelled by Tastora.`;
-  if (to === 'rejected' && actor === 'system') {
-    return `${name} was turned down because nobody answered in time.`;
-  }
-  if (to === 'undelivered') return `${name} couldn’t be delivered to the customer.`;
+type KindFor<A extends string> = {
+  [K in NotificationKind]: K extends `${A}_${string}` ? K : never;
+}[NotificationKind];
+
+function newsForRestaurant(to: OrderStatus, actor: OrderActor): KindFor<'kitchen'> | null {
+  if (to === 'placed') return 'kitchen_new_order';
+  if (to === 'cancelled' && actor === 'customer') return 'kitchen_cancelled';
+  if (to === 'cancelled' && actor === 'staff') return 'kitchen_cancelled_by_staff';
+  if (to === 'rejected' && actor === 'system') return 'kitchen_missed';
+  if (to === 'undelivered') return 'kitchen_undelivered';
   return null;
 }
 
 /** Leaves out what the customer did, or does not need to hear. */
-function newsForCustomer(
-  { restaurantName }: Named,
-  to: OrderStatus,
-  actor: OrderActor,
-): string | null {
+function newsForCustomer(to: OrderStatus, actor: OrderActor): KindFor<'order'> | null {
   switch (to) {
     case 'accepted':
-      return `${restaurantName} accepted your order.`;
+      return 'order_accepted';
     case 'picked_up':
-      return `Your order from ${restaurantName} is on its way.`;
+      return 'order_on_its_way';
     case 'delivered':
-      return `Your order from ${restaurantName} was delivered.`;
+      return 'order_delivered';
     case 'undelivered':
-      return `Your order from ${restaurantName} couldn’t be delivered.`;
+      return 'order_undelivered';
     case 'payment_failed':
-      return `Your order from ${restaurantName} was cancelled because it wasn’t paid in time.`;
+      return 'order_unpaid';
     case 'rejected':
-      return actor === 'system'
-        ? `${restaurantName} didn’t answer in time, so we cancelled your order.`
-        : `${restaurantName} couldn’t take your order.`;
+      return actor === 'system' ? 'order_unanswered' : 'order_turned_down';
     case 'cancelled':
       if (actor === 'customer') return null;
-      return actor === 'staff'
-        ? `We cancelled your order from ${restaurantName}.`
-        : `${restaurantName} had to cancel your order.`;
+      return actor === 'staff' ? 'order_cancelled_by_staff' : 'order_cancelled';
     default:
       return null;
   }

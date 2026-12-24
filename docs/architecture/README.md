@@ -8,6 +8,8 @@ flowchart LR
   api --> pg[(PostgreSQL)]
   api --> redis[(Redis)]
   worker[BullMQ worker] <--> redis
+  worker --> pg
+  worker --> out[Email, SMS and push services]
 ```
 
 ## Packages
@@ -19,6 +21,7 @@ flowchart LR
 | `@tastora/config`                             | Environment validation, root `.env` loading, Next.js config   |
 | `@tastora/api-client`                         | Typed fetch client; React hooks under `/react`                |
 | `@tastora/ui`                                 | Design tokens and components, following shadcn/ui conventions |
+| `@tastora/messaging`                          | Sends one email, text or push message, and says how it failed |
 | `@tastora/fake-razorpay`                      | A stand-in for Razorpay, for local work and tests only        |
 | `@tastora/eslint-config`, `@tastora/tsconfig` | Shared tooling                                                |
 
@@ -160,8 +163,6 @@ stateDiagram-v2
   address, the delivery instructions or the payment.
 - **Order numbers** have eight digits and are not in sequence, so they do not show how many orders there
   are. They are for people: access always checks who owns the order.
-- **Pages ask again** every 10 seconds for orders and every 30 for notifications, until Phase 10 sends
-  changes by itself.
 
 ## Delivery
 
@@ -198,6 +199,50 @@ The restaurant never sees a location.
   after seven days. The latest position is cleared when a partner without a job goes offline. Requests
   that carry one are not logged with it.
 
+## Live updates
+
+```mermaid
+flowchart LR
+  change[A change commits] --> row[(live_events)] --> relay[Relay, in one API] --> redis[(Redis)]
+  redis --> apis[Every API process] -- Socket.IO --> page[Page] -- REST --> api[Asks for the current state]
+```
+
+- **An event says that something changed, not what.** The page then asks the API, which checks who is
+  asking as always. So a repeated, late or out-of-order event does no harm, and no event carries a
+  phone number or an address. Only `delivery.location` carries its data, because it comes so often.
+- **Events are written with the change**, in the same transaction, and sent within half a second by a job
+  that one API process runs at a time. A crash cannot lose one. It can send one twice, with the same id,
+  and pages ignore ids they have seen.
+- **Nobody chooses what to hear.** A page sends its access token, and the server puts it in the room of
+  that person in that app. Locations also need the order to be theirs and on its way. Both end after five
+  minutes unless the page asks again, so an ended session stops hearing too.
+- **A page that was away catches up** by asking for everything on screen again on every new connection.
+- **Asking now and then remains.** While connected, pages ask every minute, and every 15 seconds for a
+  delivery offer. Without a connection they ask as often as before: every 5 to 30 seconds.
+- **The Redis adapter** passes events between API processes. The admin app does not listen; its lists
+  ask again by themselves.
+
+## Messages
+
+- **News is written once**, as a notification in the app, in the transaction of the change it is about. The
+  same transaction writes one `outgoing_messages` row for each email, text and browser it should go to.
+- **The database is the queue's memory.** The API hands rows to BullMQ, and the worker records what became
+  of each. If Redis loses its data, rows that are still open are handed over again.
+- **A failure that may pass is tried six times**, over about eight minutes, waiting twice as long each time.
+  After that, or when the provider refuses for good, the row is `failed` and stays: this is the dead-letter
+  list. Staff see it under Messages, with the reason, and can send it again.
+- **Nothing is sent twice on purpose.** A job's id is its message's id, and a finished row is never taken
+  again. When it is unknown whether a text went out, it is not repeated, because a second one costs money
+  and confuses. Emails keep the same `Message-ID`, and push messages replace the one with the same tag.
+- **Old news is not sent.** Each kind has a time after which it is skipped, such as 40 seconds for a
+  delivery offer. So is news that the person already read in the app.
+- **People choose.** Emails go only to addresses confirmed with a code. Push is chosen in each browser and
+  ends with the session there. Sign-in codes are not news: the API sends them itself, at once.
+- **Administrators choose** the wording of each kind and how it is sent. Words in braces are filled in.
+- **Push addresses come from browsers**, and Tastora's server sends requests to them. Only the push services of
+  Chrome, Edge, Firefox and Safari are accepted.
+- **Logs and the message list hold no addresses.** Finished rows are deleted after 90 days.
+
 ## Payments
 
 - **Card details never reach Tastora.** They are typed into Razorpay's own window. Tastora stores
@@ -217,8 +262,8 @@ The restaurant never sees a location.
   change the order's status. Cash is not refunded through Tastora.
 - **Cash on delivery** has three settings: on or off, the largest order, and how many orders a customer
   must have paid online first.
-- **Jobs run inside the API**, every minute under a Redis lock, because the worker has no database
-  access. Finding delivery partners runs every ten seconds in the same way. The others turn down unanswered orders, settle unpaid ones, send waiting refunds, check slow ones, and after 3 am Indian time
+- **Jobs that change orders and money run inside the API**, every minute under a Redis lock, because they
+  need its rules. The worker only sends messages. Finding delivery partners runs every ten seconds in the same way. The others turn down unanswered orders, settle unpaid ones, send waiting refunds, check slow ones, and after 3 am Indian time
   compare the day before with Razorpay.
 - **Reconciliation** adds news that got lost, and reports different amounts, payments Razorpay does not
   list, and money Razorpay received for something else. It compares payments and refunds, not the
@@ -297,7 +342,7 @@ spreadsheet would run as a formula is made harmless.
 - Restaurants give no bank details in the portal yet. Keep them elsewhere until payouts are built.
 - There are no tax invoices or TDS and TCS statements. Ask your accountant what you must issue.
 - Reports read the live tables. With millions of orders they will need summaries of their own.
-- Support cannot receive pictures, and news of an answer appears only inside the app until Phase 10.
+- Support cannot receive pictures.
 - Orders delivered before Phase 9 got their commission at 20%, the starting rate, when it was installed.
 
 - Areas are placed by PIN code and are approximate, a few by several kilometres. The browser's own
@@ -310,8 +355,6 @@ spreadsheet would run as a formula is made harmless.
 - An order handed over before Phase 8 stays `picked_up`, because no partner was recorded for it.
 - A partner is not paid when the restaurant cancels after they accepted.
 - Approved partners cannot replace a document or change vehicle.
-- The restaurant has to keep the portal open to notice an order. Sound, email, text messages and push
-  are Phase 10.
 - Orders that were `placed` before Phase 7 are turned down and refunded within a minute of the upgrade,
   because no restaurant ever saw them.
 - Ordering needs a verified phone number, so an SMS provider is required before launch.
@@ -320,11 +363,13 @@ spreadsheet would run as a formula is made harmless.
 - Reviewed details cannot be changed after approval, even by support. An expired licence needs a way
   to be replaced before launch.
 
-- There is no email provider, so email addresses are not verified and a forgotten password cannot be
-  reset. People with a linked phone can still sign in with a code.
+- A forgotten password cannot be reset yet. People with a linked phone can still sign in with a code.
 
-- The general request limit is counted in each API process. Move it to Redis before running more than
-  one. Sign-in and code limits are already in Redis.
-- Socket.IO has no Redis adapter yet, for the same reason. It is planned for Phase 10.
-- Socket.IO connections are anonymous until `order.track` proves an order is yours. Other news, such as
-  new offers and status changes, is still fetched every few seconds until Phase 10.
+- Socket.IO falls back to long polling where WebSocket is blocked. With more than one API process that
+  needs a proxy that sends a browser to the same process each time.
+- A page hears events only while it is open. On iPhones, push works only after adding the app to the home
+  screen, and a sound plays only once the page has been touched.
+- `sent` means that the provider took the message, not that it arrived. Tastora does not read delivery
+  receipts.
+- Texts are untested with a real provider. Indian operators deliver only registered senders and wordings
+  (DLT). Register them with your provider, and register them again when you change the wording here.

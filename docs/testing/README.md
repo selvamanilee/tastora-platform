@@ -6,12 +6,12 @@
 | `pnpm test:integration` | API and worker against real services | PostgreSQL, Redis and storage; `TEST_DATABASE_URL`, `TEST_REDIS_URL`, `TEST_STORAGE_BUCKET` |
 | `pnpm test:e2e`         | Browser journeys, desktop and mobile | API, worker and all four web apps running, with seeded data                                 |
 
-The e2e tests also need the fake Razorpay (`pnpm payments:fake`), `SMS_PROVIDER=console`, `DATABASE_URL` and `REDIS_URL`. They leave test
+The e2e tests also need the fake Razorpay (`pnpm payments:fake`), `SMS_PROVIDER=console`, `EMAIL_PROVIDER=console`, the `WEB_PUSH_` keys, `DATABASE_URL` and `REDIS_URL`. They leave test
 accounts, restaurants and hidden cuisines behind, so run them against a development database only.
 
 Integration tests **delete data** in the services that the `TEST_` variables name. They never read
 `DATABASE_URL`. Compose creates `tastora_test` the first time the database volume is created; for an
-older volume, create it yourself.
+older volume, create it yourself. The worker's tests make a second one beside it, ending in `_worker`.
 
 Install a browser once for the e2e tests:
 
@@ -28,6 +28,10 @@ other's orders. Do not run the same project twice at once.
 The settlement test writes a delivered order from two days ago to the database, because today's cannot be
 settled yet. The permissions test changes the finance role for a moment and puts it back.
 The administrator's test saves the charges unchanged, since every test shares them.
+
+The push test plays the part of the browser maker's push service, which a test cannot reach, and hands the
+message to the real service worker. Emails, texts and push are tested against local servers that behave
+like the real ones. Before launch, send one of each through your real providers.
 
 Payment tests use `@tastora/fake-razorpay`, which speaks as much of Razorpay's API as Tastora uses: signed
 results and webhooks, refunds, outages and lost answers. It is written from Razorpay's published

@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ENV, type Env } from '../config/config.module';
-import { SmsModule } from '../sms/sms.module';
 import { AttemptLimiter } from './attempt-limiter.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -12,7 +11,6 @@ const ISSUER = 'tastora-api';
 
 @Module({
   imports: [
-    SmsModule,
     JwtModule.registerAsync({
       inject: [ENV],
       useFactory: (env: Env) => ({

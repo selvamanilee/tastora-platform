@@ -3,6 +3,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
+import { RedisService } from './cache/redis.service';
 import { ENV, type Env } from './config/config.module';
 import { SocketIoAdapter } from './realtime/socket-io.adapter';
 
@@ -22,7 +23,7 @@ export function configureApp(app: NestExpressApplication): Env {
     exposedHeaders: ['x-request-id'],
   });
   app.setGlobalPrefix('api/v1');
-  app.useWebSocketAdapter(new SocketIoAdapter(app, env.CORS_ORIGINS));
+  app.useWebSocketAdapter(new SocketIoAdapter(app, env.CORS_ORIGINS, app.get(RedisService)));
   app.enableShutdownHooks();
 
   const document = SwaggerModule.createDocument(

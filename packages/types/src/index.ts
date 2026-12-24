@@ -12,3 +12,4 @@ export * from './orders';
 export * from './delivery';
 export * from './admin';
 export * from './support';
+export * from './messages';

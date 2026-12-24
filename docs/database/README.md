@@ -34,6 +34,10 @@ Tables arrive with the phase that uses them.
 | `orders`, `order_items`, `order_item_addons`                    | Copies of everything as it was ordered. Triggers refuse changes            |
 | `order_status_history`                                          | Every status, who set it and why. Append-only                              |
 | `notifications`                                                 | News for a customer, owner or partner, written with the change it is about |
+| `notification_templates`                                        | The wording of each kind of news, and how it is sent                       |
+| `outgoing_messages`                                             | Every email, text and push message, and what became of it. Kept 90 days    |
+| `push_devices`                                                  | Browsers signed up for push messages. Gone with their session              |
+| `live_events`                                                   | Changes still to be announced to open pages. Usually empty                 |
 | `payments`                                                      | How an order is paid: online or cash. At most one paid for each order      |
 | `payment_attempts`, `refunds`                                   | Each try at paying online, and the money sent back from it                 |
 | `payment_webhook_events`                                        | Ids of Razorpay events already handled                                     |

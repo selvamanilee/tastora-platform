@@ -11,6 +11,7 @@ import {
   reorderSchema,
 } from '@tastora/schemas';
 import { Auth, type Principal } from '../auth/access.decorators';
+import { Frequent } from '../common/frequent';
 import { ApiContract, ValidBody, ValidQuery } from '../common/zod';
 import { OrderViewsService } from '../ordering/order-views.service';
 import { CustomerOrdersService } from './customer-orders.service';
@@ -28,6 +29,7 @@ export class CustomerOrdersController {
   ) {}
 
   @Get()
+  @Frequent()
   @ApiOperation({ summary: 'Your orders, the latest first' })
   @ApiContract({ query: orderListQuerySchema, response: orderPageSchema })
   list(@Auth() { user }: Principal, @ValidQuery(orderListQuerySchema) query: OrderListQuery) {
@@ -35,6 +37,7 @@ export class CustomerOrdersController {
   }
 
   @Get(':id')
+  @Frequent()
   @ApiOperation({ summary: 'One of your orders' })
   @ApiContract({ response: orderSchema })
   get(@Auth() { user }: Principal, @Id() id: string) {

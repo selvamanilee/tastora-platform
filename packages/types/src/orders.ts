@@ -72,6 +72,7 @@ export interface Notification {
   /** What it is about: an order, or a question to support. The other is null. */
   orderId: string | null;
   ticketId: string | null;
+  title: string | null;
   message: string;
   createdAt: string;
   isRead: boolean;

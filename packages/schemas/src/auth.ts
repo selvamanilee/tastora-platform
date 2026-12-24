@@ -59,6 +59,9 @@ export const loginSchema = z.strictObject({
 
 export const sendOtpSchema = z.strictObject({ phone: phoneSchema });
 export const verifyOtpSchema = z.strictObject({ phone: phoneSchema, code: otpCodeSchema });
+/** Without an address of your own yet, this one becomes yours. */
+export const sendEmailCodeSchema = z.strictObject({ email: emailSchema });
+export const confirmEmailSchema = z.strictObject({ email: emailSchema, code: otpCodeSchema });
 export const updateProfileSchema = z.strictObject({ name: nameSchema });
 
 export const userListQuerySchema = z.strictObject({
@@ -79,6 +82,8 @@ export type RegisterInput = z.output<typeof registerSchema>;
 export type LoginInput = z.output<typeof loginSchema>;
 export type SendOtpInput = z.output<typeof sendOtpSchema>;
 export type VerifyOtpInput = z.output<typeof verifyOtpSchema>;
+export type SendEmailCodeInput = z.output<typeof sendEmailCodeSchema>;
+export type ConfirmEmailInput = z.output<typeof confirmEmailSchema>;
 export type UpdateProfileInput = z.output<typeof updateProfileSchema>;
 export type UserListQuery = z.output<typeof userListQuerySchema>;
 export type SetRolesInput = z.output<typeof setRolesSchema>;

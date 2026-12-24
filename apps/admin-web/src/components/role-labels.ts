@@ -30,6 +30,7 @@ export const PERMISSION_GROUPS: {
       'orders:read': 'See orders',
       'orders:manage': 'Cancel and finish orders',
       'support:work': 'Answer support questions',
+      'messages:manage': 'See and word messages to people, and send them again',
     },
   },
   {

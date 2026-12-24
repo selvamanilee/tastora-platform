@@ -32,6 +32,7 @@ import {
 } from '@tastora/schemas';
 import { DELIVERY_DOCUMENT_TYPES, type DeliveryDocumentType } from '@tastora/types';
 import { Auth, type Principal, RequirePermission } from '../auth/access.decorators';
+import { Frequent } from '../common/frequent';
 import { ApiContract, ValidBody, ValidQuery } from '../common/zod';
 import { DeliveryJobsService } from './jobs.service';
 import { DeliveryPartnersService } from './partners.service';
@@ -51,6 +52,7 @@ export class DeliveryController {
   ) {}
 
   @Get('profile')
+  @Frequent()
   @ApiOperation({ summary: 'Your application, and whether you are online' })
   @ApiContract({ response: ownDeliveryPartnerSchema })
   getProfile(@Auth() { user }: Principal) {
@@ -97,6 +99,7 @@ export class DeliveryController {
   }
 
   @Post('location')
+  @Frequent()
   @HttpCode(204)
   @ApiOperation({ summary: 'Report where you are. Ignored while offline without a job' })
   @ApiContract({ body: riderLocationInputSchema })
@@ -108,6 +111,7 @@ export class DeliveryController {
   }
 
   @Get('jobs')
+  @Frequent()
   @ApiOperation({ summary: 'The job you are offered or doing. There is one at a time' })
   @ApiContract({ response: currentJobSchema })
   currentJob(@Auth() { user }: Principal) {

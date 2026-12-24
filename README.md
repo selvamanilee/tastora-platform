@@ -2,14 +2,15 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 9 of 12 (admin dashboard).** Customers find restaurants that deliver to them, fill a cart, use
+**Status: Phase 10 of 12 (real-time and notifications).** Customers find restaurants that deliver to them, fill a cart, use
 coupons, and pay online through Razorpay or in cash on delivery. Owners manage their restaurant and
 menu; administrators approve restaurants, make coupons, set fees and tax rates, refund payments and
 compare each day with Razorpay's records. Restaurants accept orders and cook them from a kitchen board,
 and customers follow, cancel and repeat their orders. Delivery partners apply, go online, and take orders
 near them to the door, where the customer's code proves the handover. Staff search and step into orders,
 answer questions, settle with restaurants and delivery partners, and read reports, each role within the
-permissions an administrator gives it.
+permissions an administrator gives it. Changes reach every open page at once, and people who are not
+looking get news by push message, email or text, as they choose.
 
 | App                   | Port | What it is                      |
 | --------------------- | ---- | ------------------------------- |
@@ -54,6 +55,17 @@ what each role can do. Phone sign-in works locally too: codes appear in the API'
 Sign up at <http://localhost:3003>, send an application, and approve it in the admin portal. Then go
 online there within 8 km of the restaurant. A browser's developer tools can pretend to be anywhere
 (in Chrome: More tools, Sensors).
+
+### Messages locally
+
+Emails and texts are written to the log of the API (codes) and the worker (news) instead of being sent. To
+get push messages in your own browser, run this, add the three lines to `.env`, and restart:
+
+```bash
+pnpm push:keys
+```
+
+Then switch them on under Your account. This one does go through your browser maker's push service.
 
 ### Pay locally
 

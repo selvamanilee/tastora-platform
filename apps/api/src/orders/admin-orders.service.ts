@@ -9,6 +9,7 @@ import { ApiException } from '../common/api-exception';
 import { recordAudit } from '../common/audit';
 import { inDays } from '../common/india';
 import { PrismaService } from '../database/prisma.service';
+import { AssignmentsService } from '../ordering/assignments.service';
 import type { Prisma } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { lockOrder, OrderStatusService } from '../ordering/order-status.service';
@@ -31,6 +32,7 @@ type Tx = Prisma.TransactionClient;
 export class AdminOrdersService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly assignments: AssignmentsService,
     private readonly status: OrderStatusService,
     private readonly refunds: RefundsService,
     private readonly realtime: RealtimeGateway,
@@ -89,30 +91,32 @@ export class AdminOrdersService {
   /** Takes an order away from the partner who should collect it. Tastora then asks the next one. */
   async release(actorId: string, id: string, reason: string): Promise<AdminOrder> {
     await this.change(id, async (tx) => {
-      const open = await tx.deliveryAssignment.findFirst({
-        where: { orderId: id, status: 'accepted' },
-        include: { order: { select: { number: true } }, partner: { select: { userId: true } } },
-      });
-      const { count } = await tx.deliveryAssignment.updateMany({
-        where: { orderId: id, status: 'accepted' },
-        data: { status: 'released', endedAt: new Date() },
-      });
-      if (!open || !count) {
+      const [released] = await this.assignments.end(
+        tx,
+        { orderId: id, status: 'accepted' },
+        'released',
+      );
+      if (!released) {
         throw new ApiException(
           HttpStatus.CONFLICT,
           'NOT_ACCEPTED',
           'No partner is on the way to collect this order.',
         );
       }
-      await this.notifications.add(tx, {
-        userId: open.partner.userId,
-        audience: 'delivery',
-        orderId: id,
-        message: `Order ${formatOrderNumber(open.order.number)} went to someone else. You don’t need to collect it.`,
+      const { partnerId, order } = await tx.deliveryAssignment.findUniqueOrThrow({
+        where: { id: released.id },
+        include: { order: { select: { number: true } } },
       });
+      await this.notifications.add(
+        tx,
+        'delivery_reassigned',
+        { order: formatOrderNumber(order.number) },
+        { userId: released.partnerUserId, audience: 'delivery' },
+        { orderId: id },
+      );
       await this.audit(tx, actorId, id, 'partner_released', {
         reason,
-        partnerId: open.partnerId,
+        partnerId,
       });
     });
     return this.get(id);

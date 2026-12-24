@@ -9,6 +9,7 @@ import type {
   CommissionListQuery,
   CouponListQuery,
   DayRangeInput,
+  MessageListQuery,
   PartnerBalanceListQuery,
   RestaurantRateListQuery,
   SettlementListQuery,
@@ -52,6 +53,21 @@ export const useAnalytics = (range: DayRangeInput) =>
   useList(['admin-analytics', range], (api, signal) => api.getAnalytics(range, signal));
 export const useFinanceReport = (range: DayRangeInput) =>
   useList(['admin-finance', range], (api, signal) => api.getFinanceReport(range, signal));
+
+export const useMessages = (query: MessageListQuery) =>
+  useList(
+    ['admin-messages', 'list', query],
+    (api, signal) => api.listMessages(query, signal),
+    LIVE_REFRESH_MS,
+  );
+export const useMessagingHealth = () =>
+  useOne(
+    ['admin-messages', 'health'],
+    (api, signal) => api.getMessagingHealth(signal),
+    LIVE_REFRESH_MS,
+  );
+export const useNotificationTemplates = () =>
+  useOne(['admin-messages', 'templates'], (api, signal) => api.listNotificationTemplates(signal));
 
 export const useAdminOrders = (query: AdminOrderListQuery) =>
   useList(

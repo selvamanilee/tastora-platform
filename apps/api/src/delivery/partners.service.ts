@@ -1,3 +1,4 @@
+import { AssignmentsService } from '../ordering/assignments.service';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { AttachDocumentInput, DeliveryPartnerInput } from '@tastora/schemas';
 import type { DeliveryDocumentType, OwnDeliveryPartner } from '@tastora/types';
@@ -19,6 +20,7 @@ const conflict = (code: string, message: string, details?: string[]) =>
 export class DeliveryPartnersService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly assignments: AssignmentsService,
     private readonly uploads: UploadsService,
     private readonly storage: StorageService,
   ) {}
@@ -128,10 +130,7 @@ export class DeliveryPartnersService {
       }
       await tx.deliveryPartner.update({ where: { id }, data: { isOnline, missedOffers: 0 } });
       if (!isOnline) {
-        await tx.deliveryAssignment.updateMany({
-          where: { partnerId: id, status: 'offered' },
-          data: { status: 'declined', endedAt: new Date() },
-        });
+        await this.assignments.end(tx, { partnerId: id, status: 'offered' }, 'declined');
       }
     });
     return this.get(userId);

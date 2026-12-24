@@ -23,13 +23,13 @@ the root `.env`. The default database password is for local use only.
 
 ## Settings that production needs
 
-| Variable       | Notes                                                                                                                                                       |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`     | `production`. Cookies are then sent only over HTTPS                                                                                                         |
-| `AUTH_SECRET`  | `openssl rand -base64 48`. The API refuses to start with the example. Changing it cancels access tokens and codes; people stay signed in                    |
-| `SMS_PROVIDER` | `disabled` until a real provider is added in `apps/api/src/sms`. `console` is refused                                                                       |
-| `STORAGE_*`    | Any S3-compatible service, such as Amazon S3 or Cloudflare R2. Set `STORAGE_PUBLIC_ENDPOINT` only if browsers reach it at another address than the API does |
-| `RAZORPAY_*`   | See [Payments](#payments)                                                                                                                                   |
+| Variable      | Notes                                                                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`    | `production`. Cookies are then sent only over HTTPS                                                                                                         |
+| `AUTH_SECRET` | `openssl rand -base64 48`. The API refuses to start with the example. Changing it cancels access tokens and codes; people stay signed in                    |
+| Messages      | See [Messages](#messages)                                                                                                                                   |
+| `STORAGE_*`   | Any S3-compatible service, such as Amazon S3 or Cloudflare R2. Set `STORAGE_PUBLIC_ENDPOINT` only if browsers reach it at another address than the API does |
+| `RAZORPAY_*`  | See [Payments](#payments)                                                                                                                                   |
 
 Keep the bucket private, with versioning off. The key needs to read, write and delete objects. Run
 `node dist/cli/setup-storage.js` once with a key that may also change the bucket, and again whenever
@@ -45,6 +45,23 @@ podman exec <api container> node dist/cli/grant-admin.js you@example.com
 The API and the web apps must share a parent domain, such as `api.tastora.in` and
 `partner.tastora.in`. The refresh cookie is `SameSite=Strict`, so people cannot stay signed in on
 `*.vercel.app` preview addresses.
+
+## Messages
+
+Give the API and the worker the same values. `console` is refused in production.
+
+| Variables                                                                       | Notes                                                                                                   |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Needed for ordering, because orders need a verified phone. Register sender and wordings for India (DLT) |
+| `EMAIL_PROVIDER=smtp`, `SMTP_URL`, `EMAIL_FROM`                                 | Any SMTP service. Set up SPF, DKIM and DMARC for the domain, or emails land in spam                     |
+| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_CONTACT`               | From `pnpm push:keys`. Keep them: with new keys, everybody's browser has to sign up again               |
+| `CUSTOMER_APP_URL`, `PARTNER_APP_URL`, `DELIVERY_APP_URL`                       | For the worker. Links in emails lead there                                                              |
+
+The worker also needs `DATABASE_URL`. It must reach the provider and the push services over HTTPS. Watch
+Messages in the admin portal: it shows what failed and warns when messages wait for more than three
+minutes. The logs of the worker name each message by its id, never by address.
+
+Proxies must pass WebSocket on to the API, as `nginx/default.conf` does.
 
 ## Payments
 

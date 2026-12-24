@@ -13,6 +13,7 @@ import {
   stopOrderSchema,
 } from '@tastora/schemas';
 import { Auth, type Principal, RequirePermission } from '../auth/access.decorators';
+import { Frequent } from '../common/frequent';
 import { ApiContract, ValidBody, ValidQuery } from '../common/zod';
 import { KitchenService } from './kitchen.service';
 
@@ -27,6 +28,7 @@ export class KitchenController {
   constructor(private readonly kitchen: KitchenService) {}
 
   @Get()
+  @Frequent()
   @ApiOperation({ summary: 'The kitchen’s queue, or finished orders' })
   @ApiContract({ query: restaurantOrderListQuerySchema, response: restaurantOrderPageSchema })
   list(

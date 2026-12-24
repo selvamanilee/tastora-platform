@@ -6,14 +6,18 @@ import { AccessGuard } from './auth/access.guard';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CacheModule } from './cache/cache.module';
+import { RedisService } from './cache/redis.service';
 import { ApiExceptionFilter } from './common/api-exception.filter';
 import { LoggerModule } from './common/logger.module';
+import { RedisThrottlerStorage } from './common/redis-throttler-storage';
 import { ConfigModule } from './config/config.module';
 import { CuisinesModule } from './cuisines/cuisines.module';
 import { DatabaseModule } from './database/database.module';
 import { DeliveryModule } from './delivery/delivery.module';
 import { DiscoveryModule } from './discovery/discovery.module';
 import { HealthModule } from './health/health.module';
+import { LiveModule } from './live/live.module';
+import { MessagingModule } from './messaging/messaging.module';
 import { OrderingModule } from './ordering/ordering.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
@@ -30,9 +34,18 @@ import { TrackingModule } from './tracking/tracking.module';
   imports: [
     ConfigModule,
     LoggerModule,
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRootAsync({
+      imports: [CacheModule],
+      inject: [RedisService],
+      useFactory: (redis: RedisService) => ({
+        throttlers: [{ ttl: 60_000, limit: 120 }],
+        storage: new RedisThrottlerStorage(redis),
+      }),
+    }),
     DatabaseModule,
     CacheModule,
+    MessagingModule,
+    LiveModule,
     AuthModule,
     AdminUsersModule,
     AuditModule,

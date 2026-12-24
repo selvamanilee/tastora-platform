@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { EmailSender, type Email, type Senders, SmsSender } from '@tastora/messaging';
 import { FakeRazorpay, fakeRazorpayKeys } from '@tastora/fake-razorpay';
 import { authResultSchema } from '@tastora/schemas';
 import {
@@ -17,7 +18,7 @@ import { AppModule } from '../src/app.module';
 import { RedisService } from '../src/cache/redis.service';
 import { configureApp } from '../src/configure-app';
 import { PrismaService } from '../src/database/prisma.service';
-import { SmsSender } from '../src/sms/sms.module';
+import { SENDERS } from '../src/messaging/messaging.module';
 
 /** As the migration sets them. Written out, so that a test cannot leave its changes to the next file. */
 const ROLE_DEFAULTS: Record<StaffRole, StaffPermission[]> = {
@@ -44,6 +45,7 @@ const ROLE_DEFAULTS: Record<StaffRole, StaffPermission[]> = {
     'payments:read',
     'support:work',
     'reviews:moderate',
+    'messages:manage',
   ],
   finance_manager: [
     'reports:read',
@@ -65,14 +67,24 @@ export const PASSWORD = 'correct horse battery';
 class FakeSms extends SmsSender {
   readonly messages: { phone: string; message: string }[] = [];
 
-  async send(phone: string, message: string): Promise<void> {
+  async send(phone: string, message: string) {
     this.messages.push({ phone, message });
+    return { providerId: null };
   }
 
   lastCode(): string {
     const code = /\d{6}/.exec(this.messages.at(-1)?.message ?? '')?.[0];
     if (!code) throw new Error('No code was sent');
     return code;
+  }
+}
+
+class FakeEmail extends EmailSender {
+  readonly messages: Email[] = [];
+
+  async send(email: Email) {
+    this.messages.push(email);
+    return { providerId: null };
   }
 }
 
@@ -86,11 +98,19 @@ export async function startApp(extraModules: Type[] = []) {
     RAZORPAY_KEY_SECRET: keys.keySecret,
     RAZORPAY_WEBHOOK_SECRET: keys.webhookSecret,
     RAZORPAY_FAKE_URL: await razorpay.listen(),
+    SMS_PROVIDER: 'console',
+    EMAIL_PROVIDER: 'console',
+    // The API only passes them on. The worker, which has its own tests, uses them.
+    WEB_PUSH_PUBLIC_KEY: 'B'.repeat(87),
+    WEB_PUSH_PRIVATE_KEY: 'a'.repeat(43),
+    WEB_PUSH_CONTACT: 'mailto:tests@example.com',
   });
   const sms = new FakeSms();
+  const email = new FakeEmail();
+  const senders: Senders = { sms, email, push: null };
   const module = await Test.createTestingModule({ imports: [AppModule, ...extraModules] })
-    .overrideProvider(SmsSender)
-    .useValue(sms)
+    .overrideProvider(SENDERS)
+    .useValue(senders)
     .compile();
   const app = module.createNestApplication<NestExpressApplication>({ rawBody: true });
   configureApp(app);
@@ -110,6 +130,7 @@ export async function startApp(extraModules: Type[] = []) {
     await prisma.restaurant.deleteMany();
     await prisma.cuisine.deleteMany();
     await prisma.user.deleteMany();
+    await prisma.liveEvent.deleteMany();
     for (const role of STAFF_ROLES) await allow(role, ROLE_DEFAULTS[role]);
     await prisma.commissionSettings.update({ where: { id: 1 }, data: { basisPoints: 2000 } });
     await redis.flushdb();
@@ -145,7 +166,20 @@ export async function startApp(extraModules: Type[] = []) {
     });
   }
 
-  return { app, prisma, redis, sms, razorpay, reset, giveRoles, staff, allow, client, close };
+  return {
+    app,
+    prisma,
+    redis,
+    sms,
+    email,
+    razorpay,
+    reset,
+    giveRoles,
+    staff,
+    allow,
+    client,
+    close,
+  };
 }
 
 let nextAddress = 0;

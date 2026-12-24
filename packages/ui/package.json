@@ -4,6 +4,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./service-worker": "./src/service-worker.ts",
     "./theme.css": "./src/theme.css"
   },
   "sideEffects": [

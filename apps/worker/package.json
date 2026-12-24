@@ -15,9 +15,11 @@
   },
   "dependencies": {
     "@tastora/config": "workspace:*",
+    "@tastora/messaging": "workspace:*",
     "@tastora/types": "workspace:*",
     "bullmq": "^6.9.1",
     "ioredis": "^5.11.1",
+    "pg": "^8.23.1",
     "pino": "^10.4.0"
   },
   "devDependencies": {
@@ -25,6 +27,7 @@
     "@tastora/tsconfig": "workspace:*",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
     "eslint": "^9.39.5",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",

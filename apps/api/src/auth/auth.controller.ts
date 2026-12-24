@@ -25,6 +25,10 @@ import {
   otpSentSchema,
   type RegisterInput,
   registerSchema,
+  confirmEmailSchema,
+  type ConfirmEmailInput,
+  sendEmailCodeSchema,
+  type SendEmailCodeInput,
   type SendOtpInput,
   sendOtpSchema,
   sessionListSchema,
@@ -197,6 +201,30 @@ export class AuthController {
   ): Promise<CurrentUser> {
     await this.auth.linkPhone(user.id, input);
     return { ...user, phone: input.phone };
+  }
+
+  @Post('me/email-code')
+  @Sensitive()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Email a code that proves the address is yours' })
+  @ApiContract({ body: sendEmailCodeSchema, response: otpSentSchema })
+  sendEmailCode(
+    @Auth() { user }: Principal,
+    @ValidBody(sendEmailCodeSchema) { email }: SendEmailCodeInput,
+  ): Promise<OtpSent> {
+    return this.auth.sendEmailCode(user, email);
+  }
+
+  @Put('me/email')
+  @Sensitive()
+  @ApiOperation({ summary: 'Confirm your email address with a code from me/email-code' })
+  @ApiContract({ body: confirmEmailSchema, response: currentUserSchema })
+  async confirmEmail(
+    @Auth() { user }: Principal,
+    @ValidBody(confirmEmailSchema) input: ConfirmEmailInput,
+  ): Promise<CurrentUser> {
+    await this.auth.confirmEmail(user, input);
+    return { ...user, email: input.email };
   }
 
   @Get('sessions')

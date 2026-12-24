@@ -16,13 +16,13 @@ import {
 } from '@tastora/schemas';
 import { Public } from '../auth/access.decorators';
 import { ApiContract, ValidQuery } from '../common/zod';
-import { Browsing } from './browsing';
+import { Frequent } from '../common/frequent';
 import { PlacesService } from './places.service';
 import { SearchService } from './search.service';
 
 @ApiTags('Discovery')
 @Public()
-@Browsing()
+@Frequent()
 @Controller()
 export class SearchController {
   constructor(

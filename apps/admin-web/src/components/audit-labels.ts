@@ -24,6 +24,8 @@ const ACTIONS: Record<string, string> = {
   'delivery_partner.paid_out': 'recorded a payment to a delivery partner',
   'delivery_partner.cash_in': 'recorded cash from a delivery partner',
   'delivery_pay.updated': 'changed the pay for delivery partners',
+  'message.retried': 'sent a message again',
+  'message.wording_changed': 'changed the wording of a message',
   'order.stopped': 'cancelled an order',
   'order.partner_released': 'took an order from a delivery partner',
   'order.finished': 'finished an order',
@@ -76,6 +78,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   cuisine: 'Cuisines',
   review: 'Reviews',
   support_ticket: 'Support',
+  message: 'Messages',
   report: 'Reports',
 };
 

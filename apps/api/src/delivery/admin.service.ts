@@ -9,6 +9,7 @@ import type {
 import { ApiException } from '../common/api-exception';
 import { recordAudit } from '../common/audit';
 import { PrismaService } from '../database/prisma.service';
+import { AssignmentsService } from '../ordering/assignments.service';
 import type { Prisma } from '../generated/prisma/client';
 import { notFound } from '../restaurants/restaurant-access.service';
 import { StorageService } from '../storage/storage.service';
@@ -39,6 +40,7 @@ const conflict = (code: string, message: string) =>
 export class AdminDeliveryPartnersService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly assignments: AssignmentsService,
     private readonly storage: StorageService,
     private readonly jobs: DeliveryJobsService,
     private readonly accounts: PartnerAccountsService,
@@ -117,10 +119,8 @@ export class AdminDeliveryPartnersService {
       });
       if (decision === 'suspend') {
         // Someone else collects it. What is already on its way still has to arrive.
-        await tx.deliveryAssignment.updateMany({
-          where: { partnerId: id, status: { in: ['offered', 'accepted'] } },
-          data: { status: 'released', endedAt: new Date() },
-        });
+        const open = { partnerId: id, status: { in: ['offered' as const, 'accepted' as const] } };
+        await this.assignments.end(tx, open, 'released');
       }
       await this.audit(tx, actorId, id, action, reason ? { reason } : {});
     });

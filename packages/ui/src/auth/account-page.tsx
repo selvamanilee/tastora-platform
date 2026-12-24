@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react';
 import { Button } from '../components/button';
 import { ProblemNotice } from '../components/problem-notice';
 import { Skeleton } from '../components/skeleton';
+import { ContactSettings } from './contact-settings';
 import { NameForm } from './name-form';
 import { PhoneCodeForm } from './phone-code-form';
 import { RequireAuth } from './require-auth';
@@ -36,6 +37,7 @@ export function AccountPage() {
 
 function Account() {
   const auth = useAuth();
+  const { app } = useApi();
   if (auth.status !== 'signed-in') return null;
   const { user } = auth;
   return (
@@ -51,6 +53,12 @@ function Account() {
         {user.email && <p>Email and password, with {user.email}</p>}
         <PhoneSetting user={user} />
       </Section>
+      {/* The admin app sends nobody news. */}
+      {app !== 'admin' && (
+        <Section title="How we reach you">
+          <ContactSettings />
+        </Section>
+      )}
       <Section title="Where you’re signed in">
         <Sessions />
       </Section>
@@ -97,6 +105,7 @@ function SignOutButton() {
 function PhoneSetting({ user }: { user: CurrentUser }) {
   const { client } = useApi();
   const { setUser } = useAuth();
+  const invalidate = useInvalidate();
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -106,6 +115,7 @@ function PhoneSetting({ user }: { user: CurrentUser }) {
           submitLabel="Save number"
           onVerified={async (input) => {
             setUser(await client.linkPhone(input));
+            await invalidate('contact-settings');
             setEditing(false);
           }}
         />

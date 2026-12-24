@@ -23,6 +23,7 @@
     "stack:up": "podman compose --env-file .env -f infrastructure/podman/compose.yaml up -d --build",
     "stack:down": "podman compose --env-file .env -f infrastructure/podman/compose.yaml down",
     "storage:setup": "pnpm --filter api storage:setup",
+    "push:keys": "pnpm --silent --filter @tastora/messaging push:keys",
     "payments:fake": "turbo run build --filter=@tastora/fake-razorpay && pnpm --filter @tastora/fake-razorpay start"
   },
   "devDependencies": {

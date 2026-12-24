@@ -4,7 +4,7 @@ import { clearLimits, CUSTOMER, expectNoSidewaysScroll } from './support';
 
 test.beforeEach(clearLimits);
 
-/** The customer's page looks again every ten seconds. */
+/** Events bring changes at once. Without a live connection, pages look again every ten seconds. */
 const SOON = { timeout: 15_000 };
 
 test('an order goes from the customer through the kitchen', async ({ page, browser }) => {

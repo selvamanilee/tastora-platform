@@ -35,4 +35,5 @@ export { SettlementContents, SettlementTag } from './reports/settlement';
 export { helpWithOrder, SupportPage } from './support/support-page';
 export { TicketPage } from './support/ticket-page';
 export { TicketStatusTag, TOPIC_LABEL } from './support/ticket-status';
+export { useChime } from './use-chime';
 export { useForm } from './use-form';

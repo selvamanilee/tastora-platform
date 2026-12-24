@@ -58,18 +58,23 @@ enum AppName {
 }
 
 model User {
-  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name         String?
-  /// Lower case. Not verified: there is no email provider yet.
-  email        String?    @unique
+  id               String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String?
+  /// Lower case. News goes there only once it is confirmed.
+  email            String?    @unique
+  /// When a code proved that the address is theirs.
+  emailConfirmedAt DateTime?  @map("email_confirmed_at") @db.Timestamptz(3)
+  /// Whether they want news by email and by text.
+  wantsEmail       Boolean    @default(true) @map("wants_email")
+  wantsSms         Boolean    @default(true) @map("wants_sms")
   /// E.164. Set only after a one-time code proves ownership.
-  phone        String?    @unique
-  passwordHash String?    @map("password_hash")
-  status       UserStatus @default(active)
+  phone            String?    @unique
+  passwordHash     String?    @map("password_hash")
+  status           UserStatus @default(active)
   /// Why staff suspended the account. For staff only.
-  statusReason String?    @map("status_reason")
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  statusReason     String?    @map("status_reason")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   roles              UserRole[]
   sessions           Session[]
@@ -92,6 +97,7 @@ model User {
   settlementsMade    Settlement[]           @relation("maker")
   settlementsClosed  Settlement[]           @relation("closer")
   partnerTransfers   PartnerTransfer[]
+  pushDevices        PushDevice[]
 
   @@index([createdAt])
   @@map("users")
@@ -147,6 +153,7 @@ model Session {
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokens RefreshToken[]
+  pushDevices   PushDevice[]
 
   @@index([userId])
   @@map("sessions")
@@ -752,16 +759,112 @@ model Notification {
   /// About an order, or an answer from support.
   orderId   String?              @map("order_id") @db.Uuid
   ticketId  String?              @map("ticket_id") @db.Uuid
+  /// One of NOTIFICATION_KINDS. Not known for the oldest.
+  kind      String?
+  title     String?
   message   String
   createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   readAt    DateTime?            @map("read_at") @db.Timestamptz(3)
 
-  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  order  Order?         @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  ticket SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order    Order?            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticket   SupportTicket?    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  messages OutgoingMessage[]
 
   @@index([userId, audience, createdAt])
   @@map("notifications")
+}
+
+/// The wording of each kind of notification, and how it leaves Tastora.
+model NotificationTemplate {
+  /// One of NOTIFICATION_KINDS.
+  kind      String   @id
+  title     String
+  message   String
+  byPush    Boolean  @map("by_push")
+  byEmail   Boolean  @map("by_email")
+  bySms     Boolean  @map("by_sms")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("notification_templates")
+}
+
+enum Channel {
+  push
+  email
+  sms
+
+  @@map("channel")
+}
+
+enum MessageStatus {
+  pending
+  sending
+  sent
+  failed
+  skipped
+
+  @@map("message_status")
+}
+
+/// A notification on its way out of Tastora, to one address or device. The worker sends it.
+model OutgoingMessage {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notificationId String        @map("notification_id") @db.Uuid
+  channel        Channel
+  /// For push only. Null when the device is gone.
+  deviceId       String?       @map("device_id") @db.Uuid
+  status         MessageStatus @default(pending)
+  attempts       Int           @default(0)
+  /// Why the last try did not work, or why there was none. Holds no address.
+  problem        String?
+  /// What the provider calls it.
+  providerId     String?       @map("provider_id")
+  /// Not worth sending after this.
+  expiresAt      DateTime      @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When it was last handed to the queue.
+  queuedAt       DateTime?     @map("queued_at") @db.Timestamptz(3)
+  finishedAt     DateTime?     @map("finished_at") @db.Timestamptz(3)
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  device       PushDevice?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([notificationId])
+  @@index([deviceId])
+  @@index([createdAt])
+  @@map("outgoing_messages")
+}
+
+/// A browser that someone allowed to show notifications, for as long as they are signed in there.
+model PushDevice {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  sessionId String   @map("session_id") @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session  Session           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  messages OutgoingMessage[]
+
+  @@index([userId])
+  @@index([sessionId])
+  @@map("push_devices")
+}
+
+/// Written with the change it announces, and removed once it has been sent to browsers.
+model LiveEvent {
+  id        BigInt               @id @default(autoincrement())
+  name      String
+  userId    String               @map("user_id") @db.Uuid
+  audience  NotificationAudience
+  orderId   String?              @map("order_id") @db.Uuid
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("live_events")
 }
 
 model OrderItem {

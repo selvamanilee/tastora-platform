@@ -29,7 +29,6 @@ import {
 } from '@tanstack/react-query';
 import {
   type AppName,
-  type ClientToServerEvents,
   type CurrentCart,
   type GeoPoint,
   KITCHEN_STATUSES,
@@ -38,24 +37,28 @@ import {
   type OrderStatus,
   type Page,
   type PublicRestaurantSummary,
-  type ServerToClientEvents,
+  type RiderLocation,
   type Tracking,
-  TRACKING_LASTS_MS,
 } from '@tastora/types';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
-import { io, type Socket } from 'socket.io-client';
 import { AuthProvider, useAuth } from './auth';
 import { type ApiClient, ApiError, createApiClient } from './client';
+import { LISTEN_AGAIN_MS, LiveProvider, useLive, useLiveConnection, useRefresh } from './live';
+import { type PushState, readPushState, renewPush, turnPushOff, turnPushOn } from './push';
 
+// How often to ask when no live connection says what changed. While there is one, much less often:
+// see useRefresh.
 const STATUS_REFRESH_MS = 15_000;
 const CONFIRM_REFRESH_MS = 5_000;
 const ORDERS_REFRESH_MS = 10_000;
 const NEWS_REFRESH_MS = 30_000;
 const JOB_REFRESH_MS = 5_000;
+const JOB_CHECK_MS = 15_000;
 /** Others move these on: the kitchen, then the delivery partner. */
 const UNDER_WAY: readonly OrderStatus[] = [...KITCHEN_STATUSES, 'picked_up'];
 
 interface ApiContextValue {
+  app: AppName;
   baseUrl: string;
   client: ApiClient;
 }
@@ -91,14 +94,31 @@ export function ApiProvider({
   children: ReactNode;
 }) {
   const [queryClient] = useState(createQueryClient);
-  const [api] = useState(() => ({ baseUrl, client: createApiClient(baseUrl, app) }));
+  const [api] = useState(() => ({ app, baseUrl, client: createApiClient(baseUrl, app) }));
   return (
     <QueryClientProvider client={queryClient}>
       <ApiContext value={api}>
-        <AuthProvider client={api.client}>{children}</AuthProvider>
+        <AuthProvider client={api.client}>
+          <LiveProvider baseUrl={baseUrl} client={api.client} isForPeople={app !== 'admin'}>
+            <PushRenewal />
+            {children}
+          </LiveProvider>
+        </AuthProvider>
       </ApiContext>
     </QueryClientProvider>
   );
+}
+
+/** Shows nothing. */
+function PushRenewal() {
+  const { client, app } = useApi();
+  const auth = useAuth();
+  const userId = auth.status === 'signed-in' && app !== 'admin' ? auth.user.id : undefined;
+  useEffect(() => {
+    // Nobody waits for it, and the account page shows whether it works.
+    if (userId) renewPush(client, userId).catch(() => {});
+  }, [client, userId]);
+  return null;
 }
 
 export function useCuisines() {
@@ -311,11 +331,12 @@ export function useOrderPlaced() {
 /** Looks again by itself while something can happen to the order without this person. */
 export function useOrder(id: string, isConfirming = false) {
   const { client } = useApi();
+  const refresh = useRefresh(ORDERS_REFRESH_MS);
   return useQuery({
     queryKey: ['order', id],
     queryFn: ({ signal }) => client.getOrder(id, signal),
     refetchInterval: ({ state: { data } }) => {
-      if (data && UNDER_WAY.includes(data.status)) return ORDERS_REFRESH_MS;
+      if (data && UNDER_WAY.includes(data.status)) return refresh;
       if (data?.status !== 'awaiting_payment') return false;
       const { due, attempts } = data.payment;
       if (isConfirming || !due || attempts.some(({ status }) => status === 'authorized')) {
@@ -331,34 +352,40 @@ export function useOrder(id: string, isConfirming = false) {
  * then finds everything else, and the location too when that connection fails.
  */
 export function useTracking(orderId: string, isOnTheWay: boolean) {
-  const { client, baseUrl } = useApi();
+  const { client } = useApi();
+  const { socket } = useLive();
   const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!isOnTheWay) return;
-    const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(baseUrl);
     const follow = () => {
       const accessToken = client.getAccessToken();
-      if (accessToken) socket.emit('order.track', { orderId, accessToken }, () => {});
+      if (socket.connected && accessToken) {
+        socket.emit('order.track', { orderId, accessToken }, () => {});
+      }
     };
-    socket.on('connect', follow);
-    const timer = setInterval(follow, TRACKING_LASTS_MS / 5);
-    socket.on('delivery.location', ({ location }) => {
+    const onLocation = (event: { orderId: string; location: RiderLocation }) => {
+      if (event.orderId !== orderId) return;
       queryClient.setQueryData<Tracking>(
         ['tracking', orderId],
-        (before) => before && { ...before, location },
+        (before) => before && { ...before, location: event.location },
       );
-    });
+    };
+    socket.on('connect', follow);
+    socket.on('delivery.location', onLocation);
+    follow();
+    const timer = setInterval(follow, LISTEN_AGAIN_MS);
     return () => {
       clearInterval(timer);
-      socket.close();
+      socket.off('connect', follow);
+      socket.off('delivery.location', onLocation);
     };
-  }, [baseUrl, client, isOnTheWay, orderId, queryClient]);
+  }, [client, isOnTheWay, orderId, queryClient, socket]);
 
   return useQuery({
     queryKey: ['tracking', orderId],
     queryFn: ({ signal }) => client.trackOrder(orderId, signal),
-    refetchInterval: ORDERS_REFRESH_MS,
+    refetchInterval: useRefresh(ORDERS_REFRESH_MS),
     staleTime: 0,
   });
 }
@@ -370,7 +397,7 @@ export function useDeliveryProfile(enabled = true) {
     queryFn: ({ signal }) => client.getDeliveryProfile(signal),
     enabled,
     // Tastora takes partners offline who don't answer.
-    refetchInterval: NEWS_REFRESH_MS,
+    refetchInterval: useRefresh(NEWS_REFRESH_MS),
     refetchIntervalInBackground: true,
   });
 }
@@ -383,7 +410,8 @@ export function useDeliveryJob(enabled = true) {
     queryFn: ({ signal }) => client.getDeliveryJob(signal),
     enabled,
     staleTime: 0,
-    refetchInterval: JOB_REFRESH_MS,
+    // An offer lasts 45 seconds, so one whose event was lost must still be found in time.
+    refetchInterval: useRefresh(JOB_REFRESH_MS, JOB_CHECK_MS),
     refetchIntervalInBackground: true,
   });
 }
@@ -421,6 +449,7 @@ export function useOrders(query: OrderListQuery) {
 /** The queue looks for new orders by itself, also while its window is in the background. */
 export function useRestaurantOrders(query: RestaurantOrderListQuery, enabled = true) {
   const { client } = useApi();
+  const refresh = useRefresh(ORDERS_REFRESH_MS);
   const isQueue = query.stage === 'active';
   return useQuery({
     queryKey: ['restaurant-orders', query],
@@ -428,7 +457,7 @@ export function useRestaurantOrders(query: RestaurantOrderListQuery, enabled = t
     placeholderData: keepPreviousData,
     enabled,
     staleTime: 0,
-    refetchInterval: isQueue ? ORDERS_REFRESH_MS : false,
+    refetchInterval: isQueue ? refresh : false,
     refetchIntervalInBackground: isQueue,
   });
 }
@@ -441,7 +470,7 @@ export function useNotifications() {
     queryKey: NEWS,
     queryFn: ({ signal }) => client.listNotifications(signal),
     enabled: signedIn,
-    refetchInterval: NEWS_REFRESH_MS,
+    refetchInterval: useRefresh(NEWS_REFRESH_MS),
   });
 }
 
@@ -474,9 +503,36 @@ export function useTicket(id: string) {
   return useQuery({
     queryKey: ['tickets', 'one', id],
     queryFn: ({ signal }) => client.getTicket(id, signal),
-    refetchInterval: ORDERS_REFRESH_MS,
+    refetchInterval: useRefresh(ORDERS_REFRESH_MS),
     staleTime: 0,
   });
+}
+
+/** How the signed-in person hears from Tastora outside the app. */
+export function useContactSettings() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ['contact-settings'],
+    queryFn: ({ signal }) => client.getContactSettings(signal),
+  });
+}
+
+/** Push messages in this browser. The state is undefined until it is known. */
+export function usePush(pushKey: string | null) {
+  const { client } = useApi();
+  const auth = useAuth();
+  const userId = auth.status === 'signed-in' ? auth.user.id : undefined;
+  const [state, setState] = useState<PushState>();
+  useEffect(() => {
+    if (userId) readPushState(userId).then(setState, () => setState('unsupported'));
+  }, [userId]);
+  return {
+    state,
+    toggle: async (isOn: boolean): Promise<void> => {
+      if (!userId || !pushKey) return;
+      setState(await (isOn ? turnPushOn(client, userId, pushKey) : turnPushOff(client)));
+    },
+  };
 }
 
 export function useRestaurantAccount() {
@@ -697,7 +753,9 @@ type QueryKey =
   | 'admin-settlements'
   | 'admin-tickets'
   | 'branches'
+  | 'admin-messages'
   | 'cart'
+  | 'contact-settings'
   | 'deliveries'
   | 'delivery-job'
   | 'delivery-profile'
@@ -748,24 +806,4 @@ export function useAction() {
   return { run, pending, error };
 }
 
-export type LiveConnectionState = 'connecting' | 'connected' | 'disconnected';
-
-/** Holds a Socket.IO connection open while the component is mounted. It reconnects by itself. */
-export function useLiveConnection(): LiveConnectionState {
-  const { baseUrl } = useApi();
-  const [state, setState] = useState<LiveConnectionState>('connecting');
-
-  useEffect(() => {
-    const socket: Socket<ServerToClientEvents> = io(baseUrl);
-    socket.on('system.ready', () => setState('connected'));
-    socket.on('disconnect', () => setState('disconnected'));
-    socket.on('connect_error', () => setState('disconnected'));
-    return () => {
-      socket.close();
-    };
-  }, [baseUrl]);
-
-  return state;
-}
-
-export { useAuth };
+export { useAuth, useLiveConnection };

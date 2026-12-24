@@ -4,17 +4,22 @@
   "globalEnv": ["NODE_ENV", "NEXT_PUBLIC_API_URL", "VERCEL"],
   "globalPassThroughEnv": [
     "API_PORT",
+    "*_APP_URL",
     "AUTH_SECRET",
     "CORS_ORIGINS",
     "DATABASE_URL",
+    "EMAIL_*",
     "LOG_LEVEL",
     "RAZORPAY_*",
     "REDIS_URL",
     "SMS_PROVIDER",
+    "SMTP_URL",
     "STORAGE_*",
     "TEST_DATABASE_URL",
     "TEST_REDIS_URL",
-    "TEST_STORAGE_BUCKET"
+    "TEST_STORAGE_BUCKET",
+    "TWILIO_*",
+    "WEB_PUSH_*"
   ],
   "tasks": {
     "generate": {

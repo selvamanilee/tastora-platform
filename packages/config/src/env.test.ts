@@ -1,4 +1,4 @@
-import { parseApiEnv } from './env';
+import { parseApiEnv, parseWorkerEnv } from './env';
 
 const valid = {
   DATABASE_URL: 'postgresql://user:hunter2@localhost:5432/tastora',
@@ -65,5 +65,68 @@ describe('parseApiEnv', () => {
     expect(() =>
       parseApiEnv({ ...production, AUTH_SECRET: 'local-only-secret-from-the-example-file' }),
     ).toThrow(/AUTH_SECRET/);
+  });
+});
+
+describe('messages', () => {
+  const worker = { DATABASE_URL: valid.DATABASE_URL, REDIS_URL: valid.REDIS_URL };
+  const twilio = {
+    SMS_PROVIDER: 'twilio',
+    TWILIO_ACCOUNT_SID: 'AC123',
+    TWILIO_AUTH_TOKEN: 'token',
+    TWILIO_FROM: 'MG123',
+  };
+  const push = {
+    WEB_PUSH_PUBLIC_KEY: 'B'.repeat(87),
+    WEB_PUSH_PRIVATE_KEY: 'p'.repeat(43),
+    WEB_PUSH_CONTACT: 'mailto:tech@example.com',
+  };
+
+  it('are off unless they are set up', () => {
+    expect(parseWorkerEnv(worker)).toMatchObject({
+      SMS_PROVIDER: 'disabled',
+      EMAIL_PROVIDER: 'disabled',
+      CUSTOMER_APP_URL: 'http://localhost:3000',
+    });
+  });
+
+  it('accept a complete provider, in the API and the worker', () => {
+    expect(parseApiEnv({ ...valid, ...twilio, ...push })).toMatchObject({ ...twilio, ...push });
+    expect(parseWorkerEnv({ ...worker, ...twilio, ...push })).toMatchObject(push);
+  });
+
+  it.each([
+    ['TWILIO_FROM', { ...twilio, TWILIO_FROM: '' }],
+    ['SMTP_URL', { EMAIL_PROVIDER: 'smtp', EMAIL_FROM: 'a@example.com' }],
+    ['EMAIL_FROM', { EMAIL_PROVIDER: 'smtp', SMTP_URL: 'smtps://mail.example.com' }],
+    ['WEB_PUSH_PRIVATE_KEY', { ...push, WEB_PUSH_PRIVATE_KEY: '' }],
+  ])('miss %s', (name, values) => {
+    expect(() => parseWorkerEnv({ ...worker, ...values })).toThrow(name);
+    expect(() => parseApiEnv({ ...valid, ...values })).toThrow(name);
+  });
+
+  it('never go to the log in production', () => {
+    for (const name of ['SMS_PROVIDER', 'EMAIL_PROVIDER']) {
+      expect(() =>
+        parseWorkerEnv({ ...worker, NODE_ENV: 'production', [name]: 'console' }),
+      ).toThrow(name);
+    }
+  });
+
+  it('link to https in production', () => {
+    const live = {
+      ...worker,
+      NODE_ENV: 'production',
+      EMAIL_PROVIDER: 'smtp',
+      SMTP_URL: 'smtps://mail.example.com',
+      EMAIL_FROM: 'a@example.com',
+    };
+    const urls = {
+      CUSTOMER_APP_URL: 'https://example.com',
+      PARTNER_APP_URL: 'https://partner.example.com',
+      DELIVERY_APP_URL: 'https://delivery.example.com',
+    };
+    expect(() => parseWorkerEnv(live)).toThrow(/CUSTOMER_APP_URL[\s\S]*DELIVERY_APP_URL/);
+    expect(parseWorkerEnv({ ...live, ...urls })).toMatchObject(urls);
   });
 });

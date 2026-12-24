@@ -2,7 +2,16 @@
 
 import { useAction, useApi, useDeliveryJob, useInvalidate } from '@tastora/api-client/react';
 import type { OwnDeliveryPartner } from '@tastora/types';
-import { ActionError, Button, cn, NewsList, ProblemNotice, QueryView } from '@tastora/ui';
+import {
+  ActionError,
+  Button,
+  cn,
+  NewsList,
+  ProblemNotice,
+  QueryView,
+  Switch,
+  useChime,
+} from '@tastora/ui';
 import { useState } from 'react';
 import { JobCard } from './job-card';
 import { useLocationState } from './location';
@@ -12,6 +21,8 @@ export function Work({ partner }: { partner: OwnDeliveryPartner }) {
   const query = useDeliveryJob();
   const [done, setDone] = useState<{ jobId: string; message: string }>();
   const job = query.data?.job;
+  const offers = job?.status === 'offered' ? [job.id] : [];
+  const chime = useChime(query.data && offers);
   // Old news once there is another order.
   if (job && done && job.id !== done.jobId) setDone(undefined);
   return (
@@ -25,6 +36,17 @@ export function Work({ partner }: { partner: OwnDeliveryPartner }) {
         <Availability partner={partner} isBusy={!!job} />
       )}
       <LocationProblem />
+      {!job && (
+        <div className="mt-4 flex items-center justify-between gap-6">
+          <span>Sound for new orders</span>
+          <Switch
+            checked={chime.isOn}
+            label="Sound for new orders"
+            text={chime.isOn ? 'On' : 'Off'}
+            onChange={chime.toggle}
+          />
+        </div>
+      )}
       {query.data && query.error && (
         <div className="mt-6">
           <ProblemNotice message="We’ve lost the connection. We’ll keep trying." />

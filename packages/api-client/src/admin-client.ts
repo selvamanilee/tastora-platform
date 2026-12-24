@@ -32,6 +32,13 @@ import {
   type PartnerBalanceListQuery,
   partnerBalancePageSchema,
   type PaySettlementInput,
+  type MessageListQuery,
+  messagingHealthSchema,
+  type NotificationTemplateInput,
+  notificationTemplateListSchema,
+  notificationTemplateSchema,
+  outgoingMessagePageSchema,
+  outgoingMessageSchema,
   type ReasonInput,
   type RestaurantRateInput,
   type RestaurantRateListQuery,
@@ -48,7 +55,7 @@ import {
   type TransferInput,
   type UpdateTicketInput,
 } from '@tastora/schemas';
-import type { ExportName, StaffRole } from '@tastora/types';
+import type { ExportName, NotificationKind, StaffRole } from '@tastora/types';
 import type { z } from 'zod';
 import { toQuery } from './query';
 
@@ -85,6 +92,16 @@ export const adminMethods = ({ get, save, getText }: Transport) => ({
     save('POST', `/admin/orders/${id}/release-partner`, adminOrderSchema, input),
   finishOrder: (id: string, input: FinishOrderInput) =>
     save('POST', `/admin/orders/${id}/finish`, adminOrderSchema, input),
+
+  listMessages: (query: MessageListQuery, signal?: AbortSignal) =>
+    get(`/admin/messages${toQuery(query)}`, outgoingMessagePageSchema, signal),
+  getMessagingHealth: (signal?: AbortSignal) =>
+    get('/admin/messages/health', messagingHealthSchema, signal),
+  retryMessage: (id: string) => save('POST', `/admin/messages/${id}/retry`, outgoingMessageSchema),
+  listNotificationTemplates: (signal?: AbortSignal) =>
+    get('/admin/messages/templates', notificationTemplateListSchema, signal),
+  changeNotificationTemplate: (kind: NotificationKind, input: NotificationTemplateInput) =>
+    save('PUT', `/admin/messages/templates/${kind}`, notificationTemplateSchema, input),
 
   getAdminUser: (id: string, signal?: AbortSignal) =>
     get(`/admin/users/${id}`, adminUserSchema, signal),

@@ -204,12 +204,16 @@ export class SupportService {
           assigneeId: ticket.assigneeId ?? staffId,
         },
       });
-      await this.notifications.add(tx, {
-        userId: ticket.userId,
-        audience: ticket.audience,
-        ticketId: id,
-        message: `Support answered your question: ${ticket.subject}`,
-      });
+      const { userId, audience, subject } = ticket;
+      await this.notifications.add(
+        tx,
+        'support_answer',
+        { subject },
+        { userId, audience },
+        {
+          ticketId: id,
+        },
+      );
     });
     return this.getForStaff(staffId, id);
   }

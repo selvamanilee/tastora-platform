@@ -65,6 +65,7 @@ const GROUPS: { title: string; links: NavLink[] }[] = [
     links: [
       { href: '/charges', label: 'Charges', permission: 'charges:manage' },
       { href: '/commission-rates', label: 'Commission rates', permission: 'charges:manage' },
+      { href: '/messages', label: 'Messages', permission: 'messages:manage' },
       { href: '/audit-log', label: 'Audit log', permission: 'audit:read' },
       { href: '/status', label: 'System status' },
     ],

@@ -11,3 +11,4 @@ export * from './delivery';
 export * from './distance';
 export * from './admin';
 export * from './support';
+export * from './messages';

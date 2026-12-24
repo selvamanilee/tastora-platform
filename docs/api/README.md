@@ -25,12 +25,14 @@ Every request that signs in, refreshes or signs out must send `x-tastora-app`: `
 | `POST /auth/logout`         | End this session                                       |
 | `GET`, `PATCH /auth/me`     | Read the signed-in user, or change the name            |
 | `PUT /auth/me/phone`        | Set the phone number, proved by a code                 |
+| `POST /auth/me/email-code`  | Email a code to your address                           |
+| `PUT /auth/me/email`        | Confirm the address, or add one, with the code         |
 | `GET /auth/sessions`        | Everywhere you are signed in                           |
 | `DELETE /auth/sessions/:id` | Sign out one of them                                   |
 
 | Limit                       | Allowance                                             |
 | --------------------------- | ----------------------------------------------------- |
-| Codes sent to one phone     | One every 30 seconds, five an hour                    |
+| Codes to one phone or email | One every 30 seconds, five an hour                    |
 | Codes sent from one address | 20 an hour                                            |
 | Wrong guesses at a code     | Five, then it stops working                           |
 | Password attempts           | 10 per account and address, 50 per account, in 15 min |
@@ -122,6 +124,11 @@ The owner's own restaurant, with `restaurant:manage`. Orders appear once they ar
 
 `GET /notifications` lists the latest 30 for the app you are signed in to. `POST /notifications/read`
 marks everything `until` a moment as read.
+
+| Endpoint                                | Purpose                                                                |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `GET`, `PATCH /notifications/settings`  | News by email and text on or off, and the key that browsers need       |
+| `POST`, `DELETE /notifications/devices` | Sign this browser up for push messages, or stop them. Ends at sign-out |
 
 | Error                | Meaning                                                                       |
 | -------------------- | ----------------------------------------------------------------------------- |
@@ -281,6 +288,9 @@ in the last column, a request gets 403.
 | `POST /admin/delivery-partners/:id/transfers`        | Record money that changed hands                                  | `settlements:manage` |
 | `GET /admin/support/tickets`, `/:id`, `PATCH /:id`   | Questions, who has each, and whether it is resolved              | `support:work`       |
 | `POST /admin/support/tickets/:id/messages`           | Answer, or leave a note for staff with `isInternal`              | `support:work`       |
+| `GET /admin/messages`, `/health`                     | Emails, texts and push messages, and how sending goes            | `messages:manage`    |
+| `POST /admin/messages/:id/retry`                     | Send one that failed again                                       | `messages:manage`    |
+| `GET /admin/messages/templates`, `PUT /:kind`        | The wording of each kind, and how it is sent                     | `messages:manage`    |
 | `GET`, `POST /admin/coupons`, `PATCH /:id`           | Coupons                                                          | `coupons:manage`     |
 | `GET`, `PUT /admin/charges`, `/commission-settings`  | Fees and taxes, and the usual commission                         | `charges:manage`     |
 | `GET /admin/commission-rates`                        | Restaurants, and their own rates                                 | `charges:manage`     |
@@ -297,6 +307,7 @@ Adjustments and transfers carry an `id`, a UUID made once for each: send the sam
 | `NOTHING_DUE`, `SETTLEMENT_CLOSED`     | Nothing to settle, or it was paid or given up already                 |
 | `ADJUSTMENT_EXISTS`, `TRANSFER_EXISTS` | The id was used for a different amount                                |
 | `TRANSFER_TOO_LARGE`                   | More than the partner owes or is owed                                 |
+| `NOT_FAILED`, `UNKNOWN_FIELD`          | The message did not fail, or its wording names something unknown      |
 | `TOO_MANY_ROWS`, `TOO_MANY_QUESTIONS`  | Choose fewer days, or wait for answers to the questions that are open |
 
 ## Errors
@@ -313,18 +324,31 @@ their cause; look it up in the logs.
 ## Input
 
 Bodies and queries are checked by strict schemas from `@tastora/schemas`: an unexpected property is an
-error. Rate limit: 120 requests a
-minute per client address, except `/health` and `/health/ready`.
+error. Rate limit for each endpoint: 120 requests a minute per client address, counted in Redis for all
+API processes. It is 600 for browsing and for what pages ask again and again, such as orders and
+notifications, and 20 for signing in. `/health` and `/health/ready` have none.
 
 ## Socket.IO
 
 Same host, default path. The origin is checked on every connection, WebSocket included.
 
-| Event               | Sent                                        | Payload                                |
-| ------------------- | ------------------------------------------- | -------------------------------------- |
-| `system.ready`      | On connection                               | `{ serverTime }`                       |
-| `delivery.location` | When the partner with your food reports one | `{ orderId, latitude, longitude, at }` |
+| Event                                                                                              | Goes to                               | Payload                 |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------- |
+| `system.ready`                                                                                     | Everyone, on connection               | `{ serverTime }`        |
+| `order.created`, `order.accepted`, `order.preparing`, `order.ready`, `order.picked_up`, and others | Those who take part in the order      | `{ id, orderId, at }`   |
+| `delivery.offered`                                                                                 | The partner who is asked              | `{ id, orderId, at }`   |
+| `delivery.assigned`                                                                                | Those who take part in the order      | `{ id, orderId, at }`   |
+| `delivery.released`                                                                                | The same, and the partner who lost it | `{ id, orderId, at }`   |
+| `notification.created`                                                                             | Whoever the news is for               | `{ id, orderId, at }`   |
+| `delivery.location`                                                                                | The customer whose food is on its way | `{ orderId, location }` |
 
-To receive locations, send `order.track` with `{ orderId, accessToken }`. It answers `{ ok }`, and is
-`true` only for the customer whose order is on its way. It lasts five minutes: send it again before
-then, with a current token. It ends for everyone when the order is handed over.
+All names are in `packages/types/src/realtime.ts`. Send these to hear more than `system.ready`:
+
+| Message       | Body                       | Starts                                                   |
+| ------------- | -------------------------- | -------------------------------------------------------- |
+| `live.start`  | `{ accessToken }`          | Every event for this person in the app they signed in to |
+| `order.track` | `{ orderId, accessToken }` | Locations for one order. Only for its customer           |
+
+Each answers `{ ok }` and lasts five minutes: send it again before then, with a current token. Events say
+only that something changed, so ask for the current state when one arrives, and after every new
+connection. The same event can arrive twice, with the same `id`.
