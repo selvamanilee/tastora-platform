@@ -2,7 +2,8 @@
 # Starts PostgreSQL, Redis and storage as on a developer's machine, and fills the database.
 set -euo pipefail
 PIPX_BIN_DIR=$HOME/.local/bin pipx install podman-compose==1.6.0
-cp .env.example .env
+# With the four settings of the fake Razorpay switched on.
+sed 's/^# *\(RAZORPAY_[A-Z_]*=.\)/\1/' .env.example > .env
 {
   pnpm push:keys
   echo WEB_PUSH_CONTACT=mailto:ci@example.com

@@ -58,7 +58,9 @@ wait_for_database() {
     podman exec tastora_postgres_1 pg_isready --quiet --username tastora --host 127.0.0.1 && return
     sleep 2
   done
-  fail 'The database does not start. See: ./tastora logs postgres'
+  podman ps --all --filter name=tastora_postgres_1 --format '{{.Status}}' >&2
+  podman logs --tail 30 tastora_postgres_1 >&2 || true
+  fail 'The database does not start. See above.'
 }
 
 deploy() {
