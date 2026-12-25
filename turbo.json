@@ -26,6 +26,7 @@
   ],
   "tasks": {
     "generate": {
+      "dependsOn": ["^build"],
       "inputs": ["prisma/schema.prisma", "prisma.config.ts"],
       "outputs": ["src/generated/**"]
     },

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks the files in infrastructure/production, builds the images and rehearses production with them.
 set -euo pipefail
-sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install podman-compose==1.6.0
+sudo env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install podman-compose==1.6.0
 cd infrastructure/production
 shellcheck --external-sources --source-path backup tastora backup/*.sh ./*/start.sh nginx/reload.sh test/run.sh ../../.github/scripts/*.sh
 podman run --rm --entrypoint promtool --volume "$PWD/prometheus:/p:ro" --workdir /p \
