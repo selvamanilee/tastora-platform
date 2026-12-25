@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test:e2e": "playwright test",
+    "test:smoke": "playwright test --config playwright.smoke.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },
@@ -17,6 +18,7 @@
     "eslint": "^9.39.5",
     "ioredis": "^5.11.1",
     "pg": "^8.23.1",
+    "socket.io-client": "^4.8.4",
     "typescript": "~6.0.3"
   }
 }

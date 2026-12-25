@@ -15,6 +15,7 @@
     "test:integration": "turbo run test:integration",
     "test:sandbox": "turbo run build --filter=@tastora/config --filter=@tastora/schemas && pnpm --filter api test:sandbox",
     "test:e2e": "pnpm --filter e2e test:e2e",
+    "test:smoke": "pnpm --filter e2e test:smoke",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:migrate": "pnpm --filter api prisma migrate deploy",

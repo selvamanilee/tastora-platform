@@ -61,6 +61,7 @@ const ROLE_DEFAULTS: Record<StaffRole, StaffPermission[]> = {
   ],
 };
 
+export const DELIVERY_PAY = { payBasePaise: 3500, payIncludedMeters: 3000, payPerKmPaise: 800 };
 const CASH_FOR_ALL = { isCashEnabled: true, cashMaxPaise: 200_000, cashAfterPaidOrders: 0 };
 export const PASSWORD = 'correct horse battery';
 
@@ -132,6 +133,7 @@ export async function startApp(extraModules: Type[] = []) {
     await prisma.user.deleteMany();
     await prisma.liveEvent.deleteMany();
     for (const role of STAFF_ROLES) await allow(role, ROLE_DEFAULTS[role]);
+    await prisma.deliverySettings.update({ where: { id: 1 }, data: DELIVERY_PAY });
     await prisma.commissionSettings.update({ where: { id: 1 }, data: { basisPoints: 2000 } });
     await redis.flushdb();
   }

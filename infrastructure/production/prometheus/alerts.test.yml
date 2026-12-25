@@ -1,0 +1,78 @@
+# promtool test rules alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: nothing is wrong
+    input_series:
+      - { series: 'up{job="api"}', values: '1x60' }
+      - { series: 'tastora_service_up{service="database"}', values: '1x60' }
+      - { series: 'tastora_backup_last_success_timestamp_seconds', values: '0x60' }
+      - { series: 'tastora_backup_interval_seconds', values: '21600x60' }
+      - { series: 'probe_success{job="site",instance="https://a"}', values: '1x60' }
+      - {
+          series: 'tastora_http_request_duration_seconds_count{method="GET",status="200",route="/x"}',
+          values: '0+60x60',
+        }
+    promql_expr_test:
+      - {
+          expr: 'count(ALERTS{alertname!="Watchdog",alertstate="firing"}) or vector(0)',
+          eval_time: 60m,
+          exp_samples: [{ value: 0 }],
+        }
+    alert_rule_test:
+      - {
+          alertname: Watchdog,
+          eval_time: 1m,
+          exp_alerts:
+            [{ exp_labels: { severity: none }, exp_annotations: { summary: Monitoring works. } }],
+        }
+
+  - name: everything is wrong
+    input_series:
+      - { series: 'up{job="api"}', values: '0x60' }
+      - { series: 'tastora_service_up{service="worker"}', values: '0x60' }
+      - { series: 'probe_success{job="site",instance="https://a"}', values: '0x60' }
+      - { series: 'probe_ssl_earliest_cert_expiry{instance="https://a"}', values: '90000x120' }
+      - {
+          series: 'tastora_http_request_duration_seconds_count{method="GET",status="200",route="/x"}',
+          values: '0+90x60',
+        }
+      - {
+          series: 'tastora_http_request_duration_seconds_count{method="GET",status="500",route="/x"}',
+          values: '0+10x60',
+        }
+      - {
+          series: 'tastora_http_request_duration_seconds_bucket{method="GET",route="/x",le="0.5"}',
+          values: '0+50x60',
+        }
+      - {
+          series: 'tastora_http_request_duration_seconds_bucket{method="GET",route="/x",le="1"}',
+          values: '0+100x60',
+        }
+      - {
+          series: 'tastora_http_request_duration_seconds_bucket{method="GET",route="/x",le="+Inf"}',
+          values: '0+100x60',
+        }
+      - {
+          series: 'tastora_http_request_duration_seconds_count{method="POST",status="400",route="/api/v1/payments/webhook/razorpay"}',
+          values: '0+1x60',
+        }
+      - { series: 'tastora_orders_waiting_seconds', values: '1000x60' }
+      - { series: 'tastora_messages_waiting_seconds', values: '400x60' }
+      - {
+          series: 'tastora_messages_finished_total{channel="sms",result="failed"}',
+          values: '0+1x60',
+        }
+      - { series: 'tastora_messages_finished_total{channel="sms",result="sent"}', values: '0x60' }
+      - { series: 'tastora_refunds_failed', values: '2x60' }
+      - { series: 'tastora_payments_unmatched', values: '1x60' }
+      - { series: 'node_filesystem_avail_bytes{mountpoint="/",fstype="ext4"}', values: '10x60' }
+      - { series: 'node_filesystem_size_bytes{mountpoint="/",fstype="ext4"}', values: '100x60' }
+      - { series: 'node_memory_MemAvailable_bytes', values: '5x60' }
+      - { series: 'node_memory_MemTotal_bytes', values: '100x60' }
+      - { series: 'process_start_time_seconds{job="worker"}', values: '0+1x60' }
+    promql_expr_test:
+      # Each rule in alerts.yml, once. BackupOld because no backup was ever made.
+      - expr: count(count by (alertname) (ALERTS{alertstate="firing"}))
+        eval_time: 60m
+        exp_samples: [{ value: 17 }]

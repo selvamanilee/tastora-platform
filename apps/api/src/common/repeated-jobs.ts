@@ -1,4 +1,5 @@
 import { Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { reportError } from '@tastora/observability';
 import type { RedisService } from '../cache/redis.service';
 import type { Env } from '../config/config.module';
 
@@ -56,6 +57,7 @@ export abstract class RepeatedJobs implements OnApplicationBootstrap, OnModuleDe
         await work();
       } catch (error) {
         this.logger.error(`${step}: ${error}`);
+        reportError(error, { step });
       }
     }
   }

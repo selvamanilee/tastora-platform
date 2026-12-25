@@ -10,6 +10,7 @@ import { Public } from '../src/auth/access.decorators';
 import { PrismaService } from '../src/database/prisma.service';
 import { startApp, type TestApp } from './support';
 
+const METRICS_PORT = 9465;
 const ALLOWED_ORIGIN = 'http://localhost:3000';
 
 @Public()
@@ -30,17 +31,18 @@ describe('API', () => {
   let redis: RedisService;
   let port: number;
   let close: TestApp['close'];
+  let reset: TestApp['reset'];
 
   beforeAll(async () => {
-    ({ app, close } = await startApp([FailingModule]));
+    Object.assign(process.env, { METRICS_PORT, RELEASE: 'test-build' });
+    ({ app, close, reset } = await startApp([FailingModule]));
     port = (app.getHttpServer().address() as AddressInfo).port;
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
   });
 
   beforeEach(async () => {
-    await prisma.cuisine.deleteMany();
-    await redis.del(WORKER_HEARTBEAT_KEY);
+    await reset();
   });
 
   afterAll(() => close());
@@ -49,7 +51,7 @@ describe('API', () => {
 
   describe('health', () => {
     it('reports liveness', async () => {
-      await http().get('/api/v1/health').expect(200, { status: 'ok' });
+      await http().get('/api/v1/health').expect(200, { status: 'ok', release: 'test-build' });
     });
 
     it('is ready with PostgreSQL and Redis even when no worker is running', async () => {
@@ -64,6 +66,20 @@ describe('API', () => {
       await redis.set(WORKER_HEARTBEAT_KEY, 'now', 'PX', 5_000);
       const { body } = await http().get('/api/v1/health/status').expect(200);
       expect(platformStatusSchema.parse(body).status).toBe('ok');
+    });
+
+    it('measures requests by route, services and what waits, on a port of its own', async () => {
+      await http().get('/api/v1/restaurants/some-place?latitude=12.9&longitude=77.6').expect(404);
+      await http().get('/api/v1/metrics').expect(404);
+      const response = await fetch(`http://127.0.0.1:${METRICS_PORT}/metrics`);
+      const text = await response.text();
+      expect(text).toContain('route="/api/v1/restaurants/:id",status="404"} 1');
+      expect(text).not.toContain('some-place');
+      expect(text).toContain('tastora_service_up{service="database"} 1');
+      expect(text).toContain('tastora_service_up{service="worker"} 0');
+      for (const name of ['messages_waiting_seconds', 'orders_waiting_seconds', 'refunds_failed']) {
+        expect(text).toContain(`tastora_${name} 0`);
+      }
     });
   });
 

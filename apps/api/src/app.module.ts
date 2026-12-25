@@ -20,6 +20,7 @@ import { HealthModule } from './health/health.module';
 import { LiveModule } from './live/live.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { OrderingModule } from './ordering/ordering.module';
+import { MetricsModule } from './metrics/metrics.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -51,6 +52,7 @@ import { TrackingModule } from './tracking/tracking.module';
     AdminUsersModule,
     AuditModule,
     HealthModule,
+    MetricsModule,
     CuisinesModule,
     StorageModule,
     RestaurantsModule,

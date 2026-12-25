@@ -1,0 +1,127 @@
+# Every push to `main`: checks, images, server, then the four apps. It stops after the checks until the
+# variable API_URL is set. See docs/deployment/README.md.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ github.sha }}
+  VERCEL_TELEMETRY_DISABLED: 1
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    name: Image (${{ matrix.image }})
+    needs: checks
+    if: vars.API_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        image: [api, worker, migrate, backup]
+    env:
+      NAME: ghcr.io/${{ github.repository_owner }}/tastora-${{ matrix.image }}
+      TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ACTOR: ${{ github.actor }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: podman login ghcr.io --username "$ACTOR" --password-stdin <<<"$TOKEN"
+      - run: |
+          podman build --tag "$NAME:$VERSION" --file infrastructure/podman/${{ matrix.image }}.Containerfile \
+            --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} .
+          podman push "$NAME:$VERSION"
+
+  server:
+    name: Server
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Can ask a person first: Settings, Environments, production, Required reviewers.
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      HOST: ${{ vars.SERVER }}
+      KEY: ${{ secrets.SERVER_SSH_KEY }}
+      KNOWN_HOST: ${{ secrets.SERVER_KNOWN_HOST }}
+      TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ACTOR: ${{ github.actor }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Prepare the connection
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; echo "$KEY" > ~/.ssh/id_ed25519)
+          echo "$KNOWN_HOST" > ~/.ssh/known_hosts
+      - name: Send the settings
+        run: rsync --archive --exclude .env --exclude state infrastructure/production/ "$HOST:/opt/tastora/"
+      - name: Deploy
+        # The token opens the images during this job only. The server keeps no key to them.
+        run: |
+          # shellcheck disable=SC2029 # The names are known here, not there.
+          ssh "$HOST" "podman login ghcr.io --username '$ACTOR' --password-stdin" <<<"$TOKEN"
+          code=0
+          ssh -o ServerAliveInterval=30 "$HOST" "/opt/tastora/tastora deploy '$VERSION'" || code=$?
+          ssh "$HOST" 'podman logout ghcr.io'
+          exit "$code"
+
+  web:
+    name: App (${{ matrix.app.name }})
+    # After the API, which still answers the apps of the version before.
+    needs: server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - { name: customer-web, project: VERCEL_PROJECT_CUSTOMER }
+          - { name: restaurant-web, project: VERCEL_PROJECT_PARTNER }
+          - { name: delivery-web, project: VERCEL_PROJECT_DELIVERY }
+          - { name: admin-web, project: VERCEL_PROJECT_ADMIN }
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars[matrix.app.project] }}
+      RELEASE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      # Settings such as NEXT_PUBLIC_API_URL come from the project at Vercel.
+      - run: pnpm dlx vercel@69.10.0 pull --yes --environment production --token "$VERCEL_TOKEN"
+      - run: pnpm dlx vercel@69.10.0 build --prod --token "$VERCEL_TOKEN"
+      - run: pnpm dlx vercel@69.10.0 deploy --prebuilt --prod --token "$VERCEL_TOKEN"
+
+  smoke:
+    name: Smoke tests
+    needs: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter e2e exec playwright install --with-deps chromium
+      - run: pnpm test:smoke
+        env:
+          SMOKE_RELEASE: ${{ github.sha }}
+          SMOKE_API_URL: ${{ vars.API_URL }}
+          SMOKE_CUSTOMER_URL: ${{ vars.CUSTOMER_URL }}
+          SMOKE_PARTNER_URL: ${{ vars.PARTNER_URL }}
+          SMOKE_DELIVERY_URL: ${{ vars.DELIVERY_URL }}
+          SMOKE_ADMIN_URL: ${{ vars.ADMIN_URL }}

@@ -18,6 +18,7 @@ export const LoggerModule = PinoLoggerModule.forRootAsync({
   useFactory: (env: Env) => ({
     pinoHttp: {
       level: env.LOG_LEVEL,
+      base: { service: 'api' },
       serializers: { req: withoutLocation },
       redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
       genReqId: (request, response) => {

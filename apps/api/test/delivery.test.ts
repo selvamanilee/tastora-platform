@@ -12,13 +12,12 @@ import { startOfWeek } from '../src/delivery/jobs.service';
 import { deliveryTools } from './delivery-support';
 import { CHARGES, errorCode, eventually, HOME, north, orderingTools } from './ordering-support';
 import { PDF, upload } from './restaurant-support';
-import { startApp, type TestApp } from './support';
+import { DELIVERY_PAY, startApp, type TestApp } from './support';
 
 let t: TestApp;
 const tools = orderingTools(() => t);
 const { dispatch, rider, cooked, accepted, collected } = deliveryTools(() => t, tools);
 type Rider = Awaited<ReturnType<typeof rider>>;
-const PAY = { payBasePaise: 3500, payIncludedMeters: 3000, payPerKmPaise: 800 };
 const MINUTE = 60_000;
 const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
 const AT_HOME = { latitude: HOME.latitude, longitude: HOME.longitude };
@@ -29,7 +28,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   await t.reset();
   await t.prisma.chargeSettings.update({ where: { id: 1 }, data: CHARGES });
-  await t.prisma.deliverySettings.update({ where: { id: 1 }, data: PAY });
 });
 afterAll(() => t.close());
 
@@ -473,7 +471,7 @@ describe('earnings', () => {
     await admin.send('put', '/admin/delivery-pay', { ...rate, payBasePaise: -1 }).expect(400);
     await admin.send('put', '/admin/delivery-pay', rate).expect(200);
     const { kiran, jobId, code } = await collected();
-    await admin.send('put', '/admin/delivery-pay', PAY).expect(200);
+    await admin.send('put', '/admin/delivery-pay', DELIVERY_PAY).expect(200);
     await kiran.act('complete', jobId, { code }).expect(200);
     const { body } = await kiran.send('get', '/delivery/earnings').expect(200);
     // One kilometre in a straight line, give or take a few metres.

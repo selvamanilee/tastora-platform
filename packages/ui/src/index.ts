@@ -10,6 +10,7 @@ export { SignInForm } from './auth/sign-in-form';
 export { useCan } from './auth/use-can';
 export { AppNav } from './components/app-nav';
 export { Button, ButtonLink } from './components/button';
+export { CrashPage } from './components/crash-page';
 export { Dialog } from './components/dialog';
 export { FileButton } from './components/file-button';
 export { FoodMark } from './components/food-mark';

@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./service-worker": "./src/service-worker.ts",
-    "./theme.css": "./src/theme.css"
+    "./theme.css": "./src/theme.css",
+    "./errors": "./src/errors.ts"
   },
   "sideEffects": [
     "*.css",
@@ -17,12 +18,13 @@
   },
   "dependencies": {
     "@fontsource-variable/anek-latin": "^5.3.1",
+    "@sentry/browser": "^11.29.0",
     "@tastora/api-client": "workspace:*",
+    "@tastora/schemas": "workspace:*",
+    "@tastora/types": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.3.0",
-    "@tastora/schemas": "workspace:*",
-    "@tastora/types": "workspace:*",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

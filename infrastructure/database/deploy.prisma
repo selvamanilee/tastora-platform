@@ -1,0 +1,5 @@
+// Prisma wants a schema, but applying migrations reads only the provider. The real one is
+// apps/api/prisma/schema.prisma.
+datasource db {
+  provider = "postgresql"
+}

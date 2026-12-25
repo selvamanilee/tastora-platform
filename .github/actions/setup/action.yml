@@ -1,0 +1,14 @@
+name: Set up
+description: Node, pnpm and everything in the lockfile
+runs:
+  using: composite
+  steps:
+    # The version of pnpm comes from package.json.
+    - run: corepack enable
+      shell: bash
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+      shell: bash

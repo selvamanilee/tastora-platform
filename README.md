@@ -2,8 +2,8 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 11 of 12 (testing and optimization). Not ready for production: see the
-[test report](docs/testing/report.md).** Customers find restaurants that deliver to them, fill a cart, use
+**Status: Phase 12 of 12 (production deployment). Everything is built and rehearsed, but nothing is live yet:
+see the [test report](docs/testing/report.md).** Customers find restaurants that deliver to them, fill a cart, use
 coupons, and pay online through Razorpay or in cash on delivery. Owners manage their restaurant and
 menu; administrators approve restaurants, make coupons, set fees and tax rates, refund payments and
 compare each day with Razorpay's records. Restaurants accept orders and cook them from a kitchen board,
@@ -99,7 +99,8 @@ pnpm test:e2e           # needs everything running, and pnpm payments:fake
 - [Architecture and decisions](docs/architecture/README.md)
 - [API conventions](docs/api/README.md)
 - [Database](docs/database/README.md)
-- [Containers and deployment](docs/deployment/README.md)
+- [Deployment](docs/deployment/README.md)
+- [When something goes wrong](docs/deployment/recovery.md): going back, backups, alerts
 - [Testing](docs/testing/README.md)
 
 ## License

@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { RedisService } from './cache/redis.service';
 import { ENV, type Env } from './config/config.module';
+import { measureRequests } from './metrics/request-metrics';
 import { SocketIoAdapter } from './realtime/socket-io.adapter';
 
 /** Everything main.ts and the integration tests must set up identically. */
@@ -15,6 +16,7 @@ export function configureApp(app: NestExpressApplication): Env {
   // One proxy hop (Nginx) in front, so rate limits see the client's address.
   // Loopback and private peers only: a direct client cannot spoof X-Forwarded-For.
   app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  app.use(measureRequests);
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({

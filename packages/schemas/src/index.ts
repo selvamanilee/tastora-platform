@@ -12,3 +12,4 @@ export * from './distance';
 export * from './admin';
 export * from './support';
 export * from './messages';
+export * from './personal-data';

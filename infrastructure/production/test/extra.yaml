@@ -1,0 +1,16 @@
+# Stands in for what production gets from others: storage, a place for backups and a mail server.
+x-storage: &storage
+  image: docker.io/chrislusf/seaweedfs:4.59
+  command: ['mini', '-dir=/data', '-ip.bind=0.0.0.0', '-s3.port=8333']
+services:
+  cloud:
+    <<: *storage
+    environment: { AWS_ACCESS_KEY_ID: files, AWS_SECRET_ACCESS_KEY: files-secret }
+    volumes: ['cloud:/data']
+  vault:
+    <<: *storage
+    environment: { AWS_ACCESS_KEY_ID: vault, AWS_SECRET_ACCESS_KEY: vault-secret }
+    volumes: ['vault:/data']
+volumes:
+  cloud:
+  vault:

@@ -1,0 +1,80 @@
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+# No query strings: they can hold a person's location.
+log_format json escape=json
+  '{"service":"nginx","time":"$time_iso8601","client":"$remote_addr","method":"$request_method",'
+  '"path":"$uri","status":$status,"bytes":$body_bytes_sent,"seconds":$request_time,'
+  '"requestId":"$upstream_http_x_request_id"}';
+access_log /var/log/nginx/access.log json;
+server_tokens off;
+resolver ${NGINX_LOCAL_RESOLVERS} valid=5s;
+
+server {
+  listen 80 default_server;
+  server_name _;
+  location /.well-known/acme-challenge/ { root /var/www/acme; }
+  location / { return 301 https://${API_DOMAIN}$request_uri; }
+}
+
+# Other names that point here, or the bare address.
+server {
+  listen 443 ssl default_server;
+  server_name _;
+  ssl_reject_handshake on;
+}
+
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name ${API_DOMAIN};
+
+  ssl_certificate /etc/letsencrypt/live/${API_DOMAIN}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${API_DOMAIN}/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+  ssl_session_cache shared:tls:10m;
+  ssl_session_tickets off;
+
+  client_max_body_size 1m;
+  proxy_http_version 1.1;
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Real-IP $remote_addr;
+  # Replaced, not appended: this is the first proxy, so a client's own value is not trusted.
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  # The API sets this header too, with the same meaning.
+  proxy_hide_header Strict-Transport-Security;
+  add_header Strict-Transport-Security "max-age=31536000" always;
+
+  # A variable, so that the address is looked up again and Nginx starts without the API.
+  set $api http://api:3001;
+
+  # While the API restarts, answer as it does, so that the apps can say it and try again.
+  error_page 502 504 = @restarting;
+  location @restarting {
+    internal;
+    default_type application/json;
+    add_header Retry-After 5 always;
+    add_header Access-Control-Allow-Origin $http_origin always;
+    add_header Access-Control-Allow-Credentials true always;
+    return 503 '{"error":{"code":"UNAVAILABLE","message":"Tastora is restarting. Try again in a moment.","requestId":"$request_id"}}';
+  }
+
+  # Lists every endpoint. For developers, not for visitors.
+  location /api/docs { return 404; }
+
+  location /api/ { proxy_pass $api; }
+
+  location /socket.io/ {
+    proxy_pass $api;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    # Longer than Socket.IO's 25 s ping, so idle connections stay open.
+    proxy_read_timeout 90s;
+  }
+
+  location / { return 404; }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@tastora/observability",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@sentry/node": "^11.29.0",
+    "@tastora/schemas": "workspace:*",
+    "prom-client": "^15.1.3"
+  },
+  "devDependencies": {
+    "@tastora/eslint-config": "workspace:*",
+    "@tastora/tsconfig": "workspace:*",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "eslint": "^9.39.5",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "~6.0.3"
+  }
+}

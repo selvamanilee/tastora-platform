@@ -68,25 +68,31 @@ services:
     volumes: ['storage-data:/data']
     restart: unless-stopped
 
-  # Applies migrations and reference data, prepares the storage bucket, then exits. Nothing may depend on this service:
-  # Podman 4 refuses to start a container whose dependency has already exited.
+  # This and `storage-setup` do their work and exit. Nothing may depend on them: Podman 4 refuses to
+  # start a container whose dependency has already exited.
   migrate:
-    build: &api-build
+    build:
       context: ../..
-      dockerfile: infrastructure/podman/api.Containerfile
-      target: migrate
+      dockerfile: infrastructure/podman/migrate.Containerfile
     environment:
-      <<: *storage-env
-      CORS_ORIGINS: &cors-origins ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:3003,http://localhost:3004}
       DATABASE_URL: *database-url
     depends_on:
       postgres: { condition: service_healthy }
     restart: on-failure
 
+  storage-setup:
+    build: &api-build
+      context: ../..
+      dockerfile: infrastructure/podman/api.Containerfile
+    command: ['node', 'dist/cli/setup-storage.js']
+    environment:
+      <<: *storage-env
+      CORS_ORIGINS: &cors-origins ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002,http://localhost:3003,http://localhost:3004}
+    depends_on: [storage]
+    restart: on-failure
+
   api:
-    build:
-      <<: *api-build
-      target: runtime
+    build: *api-build
     environment:
       <<: [*backend-env, *storage-env]
       API_PORT: '3001'

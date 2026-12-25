@@ -1,5 +1,7 @@
-import { loadRootEnvFile, parseWorkerEnv } from '@tastora/config';
+import './instrument';
+import { parseWorkerEnv } from '@tastora/config';
 import { createSenders } from '@tastora/messaging';
+import { flushErrors, startMetricsServer } from '@tastora/observability';
 import { Redis } from 'ioredis';
 import { Pool } from 'pg';
 import { pino } from 'pino';
@@ -7,7 +9,6 @@ import { startMessagesWorker } from './messages-worker';
 import { startSystemWorker } from './system-worker';
 
 async function main(): Promise<void> {
-  loadRootEnvFile();
   const env = parseWorkerEnv(process.env);
   const logger = pino({ level: env.LOG_LEVEL, base: { service: 'worker' } });
 
@@ -32,6 +33,7 @@ async function main(): Promise<void> {
     },
     logger,
   });
+  const metricsServer = await startMetricsServer(env.METRICS_PORT);
   logger.info('Worker started');
 
   let stopping = false;
@@ -42,6 +44,8 @@ async function main(): Promise<void> {
     await Promise.all([system.stop(), messages.stop()]);
     await db.end();
     redis.disconnect();
+    metricsServer?.close();
+    await flushErrors();
     process.exit(0);
   };
   process.on('SIGTERM', shutdown);

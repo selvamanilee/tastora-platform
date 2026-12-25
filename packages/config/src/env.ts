@@ -27,6 +27,13 @@ const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   REDIS_URL: urlWithProtocol('redis:', 'rediss:'),
+  /** Serves measurements for Prometheus. Never open it to the internet. */
+  METRICS_PORT: optional(z.coerce.number().int().min(1).max(65535)),
+  /** Which build runs. Deployments set it. */
+  RELEASE: optional(z.string()),
+  /** Unexpected errors go there. Read by `@tastora/observability` before anything else starts. */
+  SENTRY_DSN: optional(urlWithProtocol('https:', 'http:')),
+  SENTRY_TRACES_SAMPLE_RATE: optional(z.coerce.number().min(0).max(1)),
 });
 
 /** Marks the example secret in .env.example, which is public and must never protect real accounts. */

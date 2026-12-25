@@ -9,6 +9,9 @@ export function createNextConfig() {
   if (!apiUrl && process.env.VERCEL) {
     throw new Error('Set NEXT_PUBLIC_API_URL in the Vercel project before deploying.');
   }
+  if (process.env.VERCEL && !apiUrl?.startsWith('https://')) {
+    throw new Error('NEXT_PUBLIC_API_URL must start with https://.');
+  }
 
   return {
     reactStrictMode: true,
@@ -17,7 +20,10 @@ export function createNextConfig() {
     agentRules: false,
     experimental: { agentUpgrade: false as const },
     transpilePackages: ['@tastora/ui', '@tastora/api-client'],
-    env: { NEXT_PUBLIC_API_URL: apiUrl ?? LOCAL_API_URL },
+    env: {
+      NEXT_PUBLIC_API_URL: apiUrl ?? LOCAL_API_URL,
+      NEXT_PUBLIC_RELEASE: process.env.RELEASE ?? process.env.VERCEL_GIT_COMMIT_SHA ?? '',
+    },
     headers: async () => [
       {
         source: '/(.*)',

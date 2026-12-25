@@ -1,0 +1,73 @@
+name: CI
+on:
+  push:
+    # `main` runs these same checks as the first step of a deployment.
+    branches-ignore: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  NEXT_TELEMETRY_DISABLED: 1
+  PODMAN_COMPOSE_PROVIDER: podman-compose
+
+jobs:
+  code:
+    name: Format, lint, types, unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm format:check
+      - run: pnpm turbo run lint typecheck test
+      - run: pnpm audit --prod --audit-level high
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: bash .github/scripts/services.sh
+      # One at a time: they share a database.
+      - run: pnpm turbo run test:integration --concurrency 1
+
+  browser:
+    name: Browser tests (${{ matrix.device }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: bash .github/scripts/services.sh
+      - run: pnpm turbo run build
+      - run: pnpm --filter e2e exec playwright install --with-deps chromium
+      - run: bash .github/scripts/apps.sh
+      - run: pnpm test:e2e --project ${{ matrix.device }} --trace retain-on-failure
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.device }}
+          path: |
+            e2e/test-results
+            logs
+
+  production:
+    name: Images, server settings, backup and restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/production.sh

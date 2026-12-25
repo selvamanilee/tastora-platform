@@ -6,6 +6,9 @@ const STATES: ServiceState[] = ['up', 'down'];
 export class LivenessDto {
   @ApiProperty({ enum: ['ok'] })
   status: 'ok';
+
+  @ApiProperty({ type: String, nullable: true, description: 'The deployed build' })
+  release: string | null;
 }
 
 class ServicesDto {

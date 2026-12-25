@@ -1,0 +1,17 @@
+{
+  "name": "@tastora/migrations",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "deploy.prisma",
+    "migrations",
+    "seeds/*.sql",
+    "prisma.config.mjs"
+  ],
+  "scripts": {
+    "apply": "prisma migrate deploy && prisma db execute --file seeds/cuisines.sql && prisma db execute --file seeds/places.sql"
+  },
+  "dependencies": {
+    "prisma": "7.10.1"
+  }
+}

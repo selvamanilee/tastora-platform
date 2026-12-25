@@ -22,6 +22,7 @@ flowchart LR
 | `@tastora/api-client`                         | Typed fetch client; React hooks under `/react`                |
 | `@tastora/ui`                                 | Design tokens and components, following shadcn/ui conventions |
 | `@tastora/messaging`                          | Sends one email, text or push message, and says how it failed |
+| `@tastora/observability`                      | Metrics, error reports and traces for the API and the worker  |
 | `@tastora/fake-razorpay`                      | A stand-in for Razorpay, for local work and tests only        |
 | `@tastora/eslint-config`, `@tastora/tsconfig` | Shared tooling                                                |
 
@@ -336,7 +337,25 @@ spreadsheet would run as a formula is made harmless.
 
 **Hidden reviews** no longer count in a restaurant's rating. Their author sees that they are hidden.
 
+## Production
+
+One server runs everything but the web apps, because one city needs no more and one is easier to run well.
+See [deployment](../deployment/README.md) and [recovery](../deployment/recovery.md).
+
+- **Migrations only go forward.** Each works with the version before it, so going back never touches the
+  database. A script that undoes a migration would throw away what people wrote since.
+- **Metrics have a port of their own**, 9464, which nobody can reach from outside. They hold routes, never
+  the ids in them.
+- **Reports of errors leave without people in them.** Emails, phone numbers, positions, cookies, bodies and
+  queries are removed in our own code, before the tracker's library sends anything.
+- **A backup is read back and compared** when it is made, and is encrypted before it leaves.
+- **The server cannot report its own death.** A steady signal goes to an outside service, which calls you when
+  it stops.
+
 ## Known limits
+
+- There is one server and one API process. A release interrupts the API for about a second, and if the server
+  dies, Tastora is away until another is set up. For 99.5% that is enough: it allows 3.6 hours a month.
 
 - Settlement money and transfers to partners are recorded here, but sent through your bank.
 - Restaurants give no bank details in the portal yet. Keep them elsewhere until payouts are built.

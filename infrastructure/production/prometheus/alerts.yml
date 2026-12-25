@@ -1,0 +1,131 @@
+# `urgent` means that people cannot order now. Tested by alerts.test.yml.
+groups:
+  - name: tastora
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels: { severity: urgent }
+        annotations:
+          summary: The API does not answer. Look at `./tastora logs api`.
+
+      - alert: SiteDown
+        expr: probe_success{job="site"} == 0
+        for: 3m
+        labels: { severity: urgent }
+        annotations:
+          summary: '{{ $labels.instance }} cannot be opened.'
+
+      - alert: ServiceDown
+        expr: min by (service) (tastora_service_up) == 0
+        for: 2m
+        labels: { severity: urgent }
+        annotations:
+          summary: 'The API cannot reach the {{ $labels.service }}.'
+
+      - alert: ManyErrors
+        expr: >
+          sum(rate(tastora_http_request_duration_seconds_count{status=~"5.."}[5m]))
+          / sum(rate(tastora_http_request_duration_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: { severity: urgent }
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of requests fail.'
+
+      - alert: PaymentWebhooksRefused
+        expr: >
+          sum(increase(tastora_http_request_duration_seconds_count{route=~".*/payments/webhook/.*",status=~"[45].."}[15m])) > 3
+        labels: { severity: urgent }
+        annotations:
+          summary: Payment webhooks are refused. Compare the webhook secret with Razorpay's dashboard.
+
+      - alert: OrdersNotAnswered
+        expr: max(tastora_orders_waiting_seconds) > 900
+        for: 2m
+        labels: { severity: urgent }
+        annotations:
+          summary: 'An order has waited {{ $value | humanizeDuration }} for a kitchen. The API should have ended it.'
+
+      - alert: Slow
+        expr: >
+          histogram_quantile(0.95, sum by (le) (rate(tastora_http_request_duration_seconds_bucket{
+            method="GET",route!~".*/(analytics|finance.*|none)"}[10m]))) > 0.5
+        for: 10m
+        labels: { severity: soon }
+        annotations:
+          summary: 'Reads take {{ $value | humanizeDuration }} (p95). The target is 500 ms.'
+
+      - alert: MessagesWaiting
+        expr: max(tastora_messages_waiting_seconds) > 300
+        for: 5m
+        labels: { severity: soon }
+        annotations:
+          summary: 'The oldest message has waited {{ $value | humanizeDuration }}. See Messages in the admin portal.'
+
+      - alert: MessagesFailing
+        expr: >
+          sum by (channel) (increase(tastora_messages_finished_total{result="failed"}[30m])) > 5
+          and sum by (channel) (increase(tastora_messages_finished_total{result="failed"}[30m]))
+          > sum by (channel) (increase(tastora_messages_finished_total{result="sent"}[30m]))
+        labels: { severity: soon }
+        annotations:
+          summary: 'Most messages by {{ $labels.channel }} fail. Check the provider.'
+
+      - alert: RefundsFailed
+        expr: max(tastora_refunds_failed) > 0
+        for: 10m
+        labels: { severity: soon }
+        annotations:
+          summary: '{{ $value }} refunds need a person. See Refunds in the admin portal.'
+
+      - alert: PaymentsUnmatched
+        expr: max(tastora_payments_unmatched) > 0
+        for: 10m
+        labels: { severity: soon }
+        annotations:
+          summary: "{{ $value }} payments differ from Razorpay's records. See Reconciliation."
+
+      - alert: BackupOld
+        expr: >
+          time() - tastora_backup_last_success_timestamp_seconds > 2 * tastora_backup_interval_seconds
+          or absent(tastora_backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: { severity: soon }
+        annotations:
+          summary: No recent backup. Look at `./tastora logs backup`.
+
+      - alert: CertificateEnding
+        expr: probe_ssl_earliest_cert_expiry - time() < 14 * 86400
+        for: 1h
+        labels: { severity: soon }
+        annotations:
+          summary: 'The certificate of {{ $labels.instance }} ends in {{ $value | humanizeDuration }}.'
+
+      - alert: DiskFilling
+        expr: >
+          node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|ramfs"}
+          / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|ramfs"} < 0.15
+        for: 10m
+        labels: { severity: soon }
+        annotations:
+          summary: 'The disk has {{ $value | humanizePercentage }} left.'
+
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 10m
+        labels: { severity: soon }
+        annotations:
+          summary: 'The server has {{ $value | humanizePercentage }} of its memory left.'
+
+      - alert: Restarting
+        expr: changes(process_start_time_seconds{job=~"api|worker"}[30m]) > 3
+        labels: { severity: soon }
+        annotations:
+          summary: 'The {{ $labels.job }} keeps restarting.'
+
+      # Always on. An outside service that stops hearing it tells you that the server is gone.
+      - alert: Watchdog
+        expr: vector(1)
+        labels: { severity: none }
+        annotations:
+          summary: Monitoring works.

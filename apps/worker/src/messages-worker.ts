@@ -6,6 +6,7 @@ import {
   SEND_MESSAGE_JOB,
   type SendMessageJob,
 } from '@tastora/types';
+import { Counter, metrics, reportError } from '@tastora/observability';
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import type { Pool } from 'pg';
@@ -74,6 +75,13 @@ interface Setup {
   backoff?: () => number;
 }
 
+const finished = new Counter({
+  name: 'tastora_messages_finished_total',
+  help: 'Messages by channel and what became of them',
+  labelNames: ['channel', 'result'],
+  registers: [metrics],
+});
+
 /** Sends notifications by push, email and text, and records what became of each. */
 export async function startMessagesWorker(setup: Setup) {
   const { redisUrl, db, senders, appUrls, logger, backoff } = setup;
@@ -114,25 +122,35 @@ export async function startMessagesWorker(setup: Setup) {
     if (!taken) return;
     const row = (await db.query<Message>(READ, [id])).rows[0]!;
     const attempt = job.attemptsMade + 1;
+    const finish = async (
+      result: 'sent' | 'failed' | 'skipped',
+      reason: string | null,
+      sentAs: string | null = null,
+    ) => {
+      await db.query(FINISH, [id, result, reason, sentAs]);
+      finished.inc({ channel: row.channel, result });
+    };
     const log = logger.child({ messageId: id, channel: row.channel, kind: row.kind, attempt });
     try {
       const result = await send(id, row, taken.wasInterrupted);
       if (result === MAYBE_SENT) {
-        await db.query(FINISH, [id, 'failed', result, null]);
+        await finish('failed', result);
         log.error('Message failed: the worker stopped while sending it');
       } else if (typeof result === 'string') {
-        await db.query(FINISH, [id, 'skipped', result, null]);
+        await finish('skipped', result);
         log.info({ reason: result }, 'Message skipped');
       } else {
-        await db.query(FINISH, [id, 'sent', null, result.providerId]);
+        await finish('sent', null, result.providerId);
         log.info('Message sent');
       }
     } catch (error) {
       const problem = isSendError(error) ? error.problem : 'temporary';
       const reason = isSendError(error) ? error.message : 'Something went wrong at Tastora.';
+      // Refusals and outages of providers are expected, and measured.
+      if (!isSendError(error)) reportError(error, { messageId: id });
       if (problem === 'gone' && row.device) {
         await db.query('DELETE FROM push_devices WHERE id = $1', [row.device.id]);
-        await db.query(FINISH, [id, 'skipped', reason, null]);
+        await finish('skipped', reason);
         log.info({ reason }, 'Message skipped');
         return;
       }
@@ -141,7 +159,7 @@ export async function startMessagesWorker(setup: Setup) {
         (problem === 'unknown' && row.channel === 'sms') ||
         attempt >= (job.opts.attempts ?? MESSAGE_ATTEMPTS);
       if (isOver) {
-        await db.query(FINISH, [id, 'failed', reason, null]);
+        await finish('failed', reason);
         log.error({ err: error }, 'Message failed');
         throw new UnrecoverableError(reason);
       }

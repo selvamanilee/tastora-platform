@@ -1,0 +1,222 @@
+# The server. `./tastora` runs this: see docs/deployment/README.md.
+# Only Nginx is open to the internet. Containers without a published port are reachable only from
+# each other. Docker and Podman open published ports past a firewall such as ufw, so publish no more.
+name: tastora
+
+x-every-service: &every-service
+  restart: always
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: ${LOG_DRIVER:-journald}
+
+x-node-service: &node-service
+  <<: *every-service
+  read_only: true
+  tmpfs: ['/tmp']
+  cap_drop: ['ALL']
+  stop_grace_period: 30s
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  RELEASE: ${TAG}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  METRICS_PORT: '9464'
+  DATABASE_URL: ${DATABASE_URL:?}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-}
+  SMS_PROVIDER: ${SMS_PROVIDER:-disabled}
+  TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+  TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+  TWILIO_FROM: ${TWILIO_FROM:-}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-disabled}
+  SMTP_URL: ${SMTP_URL:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
+  WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
+  WEB_PUSH_CONTACT: ${WEB_PUSH_CONTACT:-}
+
+x-storage-env: &storage-env
+  STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:?}
+  STORAGE_REGION: ${STORAGE_REGION:-ap-south-1}
+  STORAGE_BUCKET: ${STORAGE_BUCKET:?}
+  STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?}
+  STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?}
+  CORS_ORIGINS: ${CUSTOMER_APP_URL:?},${PARTNER_APP_URL:?},${DELIVERY_APP_URL:?},${ADMIN_APP_URL:?}
+
+services:
+  nginx:
+    <<: *every-service
+    image: docker.io/library/nginx:1.28-alpine
+    ports: ['80:80', '443:443']
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?}
+      NGINX_ENVSUBST_FILTER: '^(API_DOMAIN|NGINX_LOCAL_RESOLVERS)$$'
+      # Follows the API to its new address when it is replaced.
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: '1'
+    volumes:
+      - ./nginx/tastora.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
+      - ./nginx/reload.sh:/docker-entrypoint.d/90-reload.sh:ro,Z
+      - certificates:/etc/letsencrypt:ro
+      - acme:/var/www/acme:ro
+
+  # Renews the certificate a month before it ends. `./tastora certificate` gets the first one.
+  certbot:
+    <<: *every-service
+    image: docker.io/certbot/certbot:v5.1.0
+    entrypoint: ['sh', '-c']
+    command:
+      - trap exit TERM; while :; do certbot renew --quiet --webroot -w /var/www/acme; sleep 12h & wait $$!; done
+    volumes:
+      - certificates:/etc/letsencrypt
+      - acme:/var/www/acme
+
+  api:
+    <<: *node-service
+    image: ${IMAGES:?}-api:${TAG:?}
+    environment:
+      <<: [*backend-env, *storage-env]
+      AUTH_SECRET: ${AUTH_SECRET:?}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/v1/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  worker:
+    <<: *node-service
+    image: ${IMAGES:?}-worker:${TAG:?}
+    environment:
+      <<: *backend-env
+      CUSTOMER_APP_URL: ${CUSTOMER_APP_URL:?}
+      PARTNER_APP_URL: ${PARTNER_APP_URL:?}
+      DELIVERY_APP_URL: ${DELIVERY_APP_URL:?}
+
+  redis:
+    <<: *every-service
+    image: docker.io/library/redis:7-alpine
+    # BullMQ needs noeviction: evicting a key would silently lose jobs.
+    command:
+      [
+        'redis-server',
+        '--appendonly',
+        'yes',
+        '--maxmemory-policy',
+        'noeviction',
+        '--requirepass',
+        '${REDIS_PASSWORD:?}',
+      ]
+    volumes: ['redis-data:/data']
+
+  # Only without a managed database: starts when DATABASE_URL points at the host `postgres`.
+  postgres:
+    <<: *every-service
+    profiles: ['database']
+    image: docker.io/library/postgres:17-bookworm
+    environment:
+      POSTGRES_USER: tastora
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: tastora
+    volumes: ['postgres-data:/var/lib/postgresql/data']
+    shm_size: 256m
+    stop_grace_period: 60s
+
+  backup:
+    <<: *every-service
+    image: ${IMAGES:?}-backup:${TAG:?}
+    environment: &backup-env
+      DATABASE_URL: ${DATABASE_URL:?}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:?}
+      STORAGE_REGION: ${STORAGE_REGION:-ap-south-1}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:?}
+      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?}
+      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?}
+      BACKUP_ENDPOINT: ${BACKUP_ENDPOINT:?}
+      BACKUP_REGION: ${BACKUP_REGION:-ap-south-1}
+      BACKUP_BUCKET: ${BACKUP_BUCKET:?}
+      BACKUP_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY_ID:?}
+      BACKUP_SECRET_ACCESS_KEY: ${BACKUP_SECRET_ACCESS_KEY:?}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:?}
+      BACKUP_EVERY_HOURS: ${BACKUP_EVERY_HOURS:-6}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    # `U` gives the volume to the user in the container.
+    volumes: ['backup-metrics:/metrics:U']
+
+  # --- One at a time, by `./tastora` ---
+  migrate:
+    profiles: ['tools']
+    image: ${IMAGES:?}-migrate:${TAG:?}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?}
+
+  storage-setup:
+    profiles: ['tools']
+    image: ${IMAGES:?}-api:${TAG:?}
+    command: ['node', 'dist/cli/setup-storage.js']
+    environment: *storage-env
+
+  # --- Monitoring. Look at it through SSH: ssh -L 9090:localhost:9090 -L 9093:localhost:9093 … ---
+  prometheus:
+    <<: *every-service
+    image: docker.io/prom/prometheus:v3.5.0
+    entrypoint: ['sh', '/etc/prometheus/start.sh']
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?}
+      APPS: ${CUSTOMER_APP_URL:?},${PARTNER_APP_URL:?},${DELIVERY_APP_URL:?},${ADMIN_APP_URL:?}
+    ports: ['127.0.0.1:9090:9090']
+    volumes:
+      - ./prometheus:/etc/prometheus:ro,Z
+      - prometheus-data:/prometheus
+
+  alertmanager:
+    <<: *every-service
+    image: docker.io/prom/alertmanager:v0.28.1
+    entrypoint: ['sh', '/etc/alertmanager/start.sh']
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:?}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:?}
+      ALERT_SMTP_HOST: ${ALERT_SMTP_HOST:?}
+      ALERT_SMTP_USER: ${ALERT_SMTP_USER:-}
+      ALERT_SMTP_PASSWORD: ${ALERT_SMTP_PASSWORD:-}
+      ALERT_SMTP_TLS: ${ALERT_SMTP_TLS:-true}
+      WATCHDOG_URL: ${WATCHDOG_URL:-}
+    ports: ['127.0.0.1:9093:9093']
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro,Z
+      - alertmanager-data:/alertmanager
+
+  # Opens each address from outside, as a visitor does.
+  blackbox:
+    <<: *every-service
+    image: docker.io/prom/blackbox-exporter:v0.27.0
+    command: ['--config.file=/etc/blackbox/blackbox.yml']
+    volumes: ['./blackbox:/etc/blackbox:ro,Z']
+
+  # Disk, memory and processor of the server, and when the last backup was made.
+  node-exporter:
+    <<: *every-service
+    image: docker.io/prom/node-exporter:v1.9.1
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/backup-metrics
+    volumes:
+      - /:/host:ro,rslave
+      - backup-metrics:/backup-metrics:ro
+
+volumes:
+  certificates:
+  acme:
+  redis-data:
+  postgres-data:
+  backup-metrics:
+  prometheus-data:
+  alertmanager-data:

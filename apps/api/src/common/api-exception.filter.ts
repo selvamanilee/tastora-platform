@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { reportError } from '@tastora/observability';
 import type { ApiErrorBody } from '@tastora/types';
 import type { Request, Response } from 'express';
 import { ApiException } from './api-exception';
@@ -23,7 +24,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const requestId = String(http.getRequest<Request>().id ?? randomUUID());
 
     const status = statusOf(exception);
-    if (status >= 500) this.logger.error(exception);
+    if (status >= 500) {
+      this.logger.error(exception);
+      reportError(exception, { requestId });
+    }
     if (response.headersSent) {
       response.end();
       return;

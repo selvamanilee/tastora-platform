@@ -1,23 +1,45 @@
-# Test report, Phase 11
+# Test report
 
-Run on 25 December 2026, on one Linux machine with 4 cores: Node 22, PostgreSQL 16, Redis, SeaweedFS and
-Chromium. Razorpay, email, texts and push were local stand-ins.
+Run on 25 December 2026, on one Linux machine with 4 cores: Node 22, PostgreSQL 16 and 17, Redis, SeaweedFS
+and Chromium. Razorpay, email, texts and push were local stand-ins.
 
-**Verdict: not ready for production yet.** No known critical defect is open and no test fails. But four
-checks are blocked by things only you can provide, and Phase 12 (deployment, TLS, backups, monitoring) is
-not built. See [Before launch](#before-launch).
+**Verdict: built and rehearsed, not live.** No known critical defect is open and no test fails. Nothing has run
+yet on a real server, a real domain or Vercel. See [Before launch](#before-launch).
+
+## Final acceptance
+
+| Check                                              | State                                                                 |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| Four apps, each with navigation for its own people | Passes on one machine. Not deployed                                   |
+| Customer registration and sign-in                  | Passes                                                                |
+| Restaurant onboarding and approval                 | Passes                                                                |
+| Menu management                                    | Passes                                                                |
+| Search and discovery                               | Passes                                                                |
+| Cart and checkout calculations                     | Passes                                                                |
+| Razorpay's test mode and cash on delivery          | Cash passes. **Razorpay is open**: tested against a stand-in only     |
+| Restaurants accept and prepare orders              | Passes                                                                |
+| Delivery partners accept and complete deliveries   | Passes                                                                |
+| Live tracking and notifications                    | Passes. No message has gone through a real provider                   |
+| Staff manage users, restaurants and orders         | Passes                                                                |
+| Commission, refunds and settlements reconcile      | Passes                                                                |
+| Unit, integration and browser tests                | Pass                                                                  |
+| Security and authorization                         | Pass. No outsider has tried to break in                               |
+| Vercel and Podman deployment                       | **Open**: rehearsed with Podman and built with Vercel's own tool only |
+| Monitoring, backups and recovery                   | Rehearsed. **Open** on the real server                                |
 
 ## Results
 
 | Suite                       |  Passed | Failed | Skipped |
 | --------------------------- | ------: | -----: | ------: |
-| Unit tests                  |     174 |      0 |       0 |
-| API with real services      |     334 |      0 |       0 |
+| Unit tests                  |     184 |      0 |       0 |
+| API with real services      |     309 |      0 |       0 |
 | Worker with real Redis      |      10 |      0 |       0 |
 | Browser, desktop and mobile |     110 |      0 |       0 |
-| **Total**                   | **628** |  **0** |   **0** |
+| **Total**                   | **613** |  **0** |   **0** |
 
-The API's tests reach 98.2% of its lines, 90.7% of its branches and 99.0% of its functions. What is left
+An earlier version of this report said 334 for the API. That counted 25 tests twice.
+
+The API's tests reached 98.2% of its lines, 90.7% of its branches and 99.0% of its functions, measured in Phase 11. What is left
 is mostly the three programs that start things: `main.ts` and two commands. Lint and strict type checks
 pass in every package, now also catching promises that nobody waits for.
 
@@ -71,10 +93,35 @@ ordinary reads. These ones matter most:
 | Orders for staff, searching | 35 ms |  99 ms |
 | Staff dashboard             | 43 ms | 189 ms |
 
-Two monthly reports are not ordinary reads: finance took 607 ms and analytics 433 ms at p95.
+Measured in Phase 11. Two monthly reports are not ordinary reads: finance took 607 ms and analytics 433 ms at p95.
 
 The API, the database and the 100 people shared one machine, so a server of your own will give other
 numbers. Measure again there. Real payment and message providers were left out, as the target says.
+
+## Rehearsal of production
+
+The files in `infrastructure/production` ran as they would on a server, with the domain `tastora.test`, a
+certificate from Pebble (the test server of Let's Encrypt's makers), and PostgreSQL 17 in a container.
+The first four rows repeat in CI on every push.
+
+| What                                                      | Result                                                                 |
+| --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Deploy to an empty server                                 | Works in 23 seconds, without downloads                                 |
+| Lose the database, files, Redis and records, then restore | All 200,000 orders identical, by checksum. 49 seconds in total         |
+| A version that does not start                             | The version before returns by itself                                   |
+| Go back by hand                                           | Works. The API is away for about a second                              |
+| Get and renew a certificate                               | Works                                                                  |
+| Smoke tests through HTTPS                                 | 12 of 12, also after the restore                                       |
+| Socket.IO through Nginx                                   | WebSocket and long polling work. Another site is refused               |
+| Webhook address                                           | Answers, and refuses a request without a signature                     |
+| Alerts                                                    | All 17 rules tested. Emails for a stopped API and other faults arrived |
+| Error reports                                             | A crash in the browser arrives without email, phone or position        |
+| Backup of 200,000 orders                                  | 119 MB in 13 seconds, encrypted. A trial restore takes 18 seconds      |
+
+It found four faults, now fixed: started containers kept the lock that prevents two deployments at once,
+so the second deployment would have been refused; the migrations image could not find a schema; error
+reports let the tracker note IP addresses; and a new server with an empty bucket would have emptied the
+current backup of the files.
 
 ## Defects found and fixed
 
@@ -100,12 +147,12 @@ None was critical. Each has a test or a check that fails if it comes back.
 | Paying and refunding with Razorpay | Test mode keys in `.env`, then `pnpm test:sandbox` and three payments by hand. Also the last part of Phase 6    |
 | Real emails, texts and push        | Accounts with an SMTP and an SMS provider, texts registered for India (DLT), and a push message to a real phone |
 | iPhone and Safari                  | A real iPhone. Only Chromium was used here, also for the phone                                                  |
-| TLS, proxy, backups and monitoring | Phase 12                                                                                                        |
+| Deployment                         | A domain, a server and access to Vercel. See [deployment](../deployment/README.md)                              |
 
 ## Before launch
 
 1. Do the blocked checks above.
-2. Finish Phase 12, with a restore from a backup that you have watched succeed.
+2. Deploy, run the smoke tests, and watch `./tastora restore check` succeed on the real server.
 3. Decide on two gaps: a forgotten password cannot be reset (people with a verified phone can sign in with
    a code), and an expired restaurant licence cannot be replaced.
 4. Have someone else try to break in. These tests cover what their author thought of.

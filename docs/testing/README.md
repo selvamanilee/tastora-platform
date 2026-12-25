@@ -7,6 +7,12 @@ The latest results are in the [test report](report.md).
 | `pnpm test`             | Logic in isolation                   | Nothing                                                                                     |
 | `pnpm test:integration` | API and worker against real services | PostgreSQL, Redis and storage; `TEST_DATABASE_URL`, `TEST_REDIS_URL`, `TEST_STORAGE_BUCKET` |
 | `pnpm test:e2e`         | Browser journeys, desktop and mobile | API, worker and all four web apps running, with seeded data                                 |
+| `pnpm test:smoke`       | A live deployment, from outside      | `SMOKE_API_URL` and the four `SMOKE_…_URL`. Changes nothing, so it may run on production    |
+
+[CI](../../.github/workflows/ci.yml) runs all but the last on every push. It also rehearses production with
+[run.sh](../../infrastructure/production/test/run.sh): deployment, backup, the loss of everything, restore, a
+version that does not start, and going back. It needs root and deletes Tastora's data on the machine it runs
+on, so it refuses to start where there is any.
 
 `security.test.ts` finds every endpoint in the API's own description, so a new one is covered without
 adding it. If it needs no login, add it to the list there. `database.test.ts` fails when the migrations and

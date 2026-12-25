@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Runs Tastora on this server.
+#
+#   ./tastora check                 is everything here that a deployment needs?
+#   ./tastora certificate           gets the first TLS certificate
+#   ./tastora deploy <version>      backs up, migrates and starts a version. Goes back if it fails
+#   ./tastora rollback              starts the version before this one. Leaves the database alone
+#   ./tastora status                what runs, and whether it is well
+#   ./tastora logs <service>        follows the log of one service
+#   ./tastora backup                saves the database and files now
+#   ./tastora restore <list|check|database|files> [name]
+#   ./tastora admin <email>         makes a registered person an administrator
+#   ./tastora compose <…>           anything else that podman-compose can do
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+
+fail() { echo "$*" >&2; exit 1; }
+say() { echo "==> $*"; }
+# Reads one setting without running the file as a script.
+setting() { sed -n "s/^$1=//p" "${ENV_FILE:-.env}" | tail -n 1; }
+
+ENV_FILE=${ENV_FILE:-.env}
+[ -f "$ENV_FILE" ] || fail "Copy env.example to .env and fill it in first."
+[ "$(stat --format=%a "$ENV_FILE")" = 600 ] || fail "Other people can read $ENV_FILE. Run: chmod 600 $ENV_FILE"
+
+mkdir -p state
+current=$(cat state/current 2>/dev/null || true)
+previous=$(cat state/previous 2>/dev/null || true)
+export TAG=${TAG:-${current:-none}}
+domain=$(setting API_DOMAIN)
+
+compose() {
+  local profile=()
+  # A database of our own, unless a managed one is set.
+  [[ $(setting DATABASE_URL) == *@postgres:* ]] && profile=(--profile database)
+  podman-compose --env-file "$ENV_FILE" "${profile[@]}" -f compose.yaml ${COMPOSE_EXTRA:+-f "$COMPOSE_EXTRA"} "$@"
+}
+tool() { podman-compose --env-file "$ENV_FILE" --profile tools -f compose.yaml ${COMPOSE_EXTRA:+-f "$COMPOSE_EXTRA"} run --rm -T "$@"; }
+
+# Asks as a browser would: by name, through Nginx, over TLS.
+ask_api() {
+  curl --silent --noproxy '*' --max-time 5 --resolve "$domain:443:127.0.0.1" ${CURL_CA:+--cacert "$CURL_CA"} \
+    "https://$domain/api/v1/health$1"
+}
+is_well() { [[ $(ask_api '') == *"\"release\":\"$TAG\""* && $(ask_api /ready) == *'"status":"ok"'* ]]; }
+wait_until_well() {
+  local tries=${WAIT_TRIES:-40}
+  for ((i = 0; i < tries; i++)); do
+    is_well && return
+    sleep 3
+  done
+  return 1
+}
+wait_for_database() {
+  [[ $(setting DATABASE_URL) == *@postgres:* ]] || return 0
+  compose up -d postgres
+  for ((i = 0; i < 30; i++)); do
+    podman exec tastora_postgres_1 pg_isready --quiet --username tastora --host 127.0.0.1 && return
+    sleep 2
+  done
+  fail 'The database does not start. See: ./tastora logs postgres'
+}
+
+deploy() {
+  local version=$1 images image
+  [[ $version =~ ^[0-9A-Za-z._-]+$ ]] || fail 'Name a version, such as a commit.'
+  podman volume exists tastora_certificates || fail 'Run ./tastora certificate first.'
+  images=$(setting IMAGES)
+  export TAG=$version
+
+  say "Fetching $version"
+  for image in api worker migrate backup; do
+    podman image exists "$images-$image:$version" || podman pull --quiet "$images-$image:$version" >/dev/null
+  done
+  wait_for_database
+  if [ -n "$current" ]; then
+    say 'Backing up'
+    compose run --rm -T backup /usr/local/bin/backup.sh once
+  fi
+  say 'Migrating the database'
+  tool migrate
+  say 'Preparing the storage'
+  tool storage-setup
+  say "Starting $version"
+  compose up -d
+  if ! wait_until_well; then
+    podman logs --tail 30 tastora_api_1 || true
+    [ -n "$current" ] || fail "$version does not work. See above."
+    say "$version does not work. Going back to $current"
+    export TAG=$current
+    compose up -d
+    wait_until_well || fail "$current does not work either. See: ./tastora status"
+    fail "$current runs again. The database keeps the migrations of $version."
+  fi
+  if [ "$current" != "$version" ]; then
+    echo "$current" > state/previous
+    echo "$version" > state/current
+  fi
+  echo "$(date -u +%FT%TZ) $version" >> state/history
+  prune "$images"
+  say "$version runs"
+}
+
+# Keeps the images of this version and the one before it.
+prune() {
+  podman images --format '{{.Repository}}:{{.Tag}}' | grep "^$1-" |
+    grep -v -e ":$(cat state/current)\$" -e ":$(cat state/previous 2>/dev/null || echo none)\$" |
+    xargs --no-run-if-empty podman rmi >/dev/null 2>&1 || true
+}
+
+# Starts this script again under a lock. `--close` keeps the lock from the containers it starts, which
+# would hold it for as long as they run.
+only_one() {
+  [ -z "${HAS_LOCK:-}" ] || return 0
+  local code=0
+  HAS_LOCK=1 flock --nonblock --close --conflict-exit-code 75 state/lock "./$(basename "$0")" "$@" || code=$?
+  [ "$code" != 75 ] || fail 'Another deployment is running.'
+  exit "$code"
+}
+
+case ${1:-} in
+  check)
+    for command in podman podman-compose curl; do command -v "$command" >/dev/null || fail "Install $command."; done
+    [ "$(id -u)" = 0 ] || fail 'Run as root. Without it, the API sees every visitor at the same address, and limits them together.'
+    TAG=check compose config >/dev/null || fail 'A setting is missing. See above.'
+    systemctl is-enabled podman-restart >/dev/null 2>&1 || fail 'Run: systemctl enable podman-restart. Without it, nothing starts after a reboot.'
+    say 'Ready'
+    ;;
+  certificate)
+    # Port 80 is free now. Later, Nginx answers for the renewals.
+    # shellcheck disable=SC2086 # Several options.
+    podman run --rm --publish 80:80 --volume tastora_certificates:/etc/letsencrypt ${CERTBOT_OPTIONS:-} \
+      docker.io/certbot/certbot:v5.1.0 certonly --standalone --non-interactive --agree-tos \
+      --email "$(setting ALERT_EMAIL_TO)" --domain "$domain" ${ACME_SERVER:+--server "$ACME_SERVER"}
+    ;;
+  deploy) only_one "$@"; deploy "${2:-}" ;;
+  rollback)
+    only_one "$@"
+    [ -n "$previous" ] || fail 'There is no version before this one.'
+    export TAG=$previous
+    say "Going back from $current to $previous"
+    compose up -d
+    wait_until_well || fail "$previous does not work. See: ./tastora status"
+    echo "$current" > state/previous
+    echo "$previous" > state/current
+    echo "$(date -u +%FT%TZ) $previous (rollback)" >> state/history
+    say "$previous runs"
+    ;;
+  status)
+    echo "Version: ${current:-none}, before it: ${previous:-none}"
+    podman ps --all --filter name=tastora_ --format 'table {{.Names}} {{.Status}}'
+    ask_api /status || echo 'The API does not answer.'
+    echo
+    ;;
+  logs) podman logs --follow --tail 100 "tastora_${2:?Name a service}_1" ;;
+  backup) compose run --rm -T backup /usr/local/bin/backup.sh once ;;
+  restore)
+    shift
+    wait_for_database
+    # A new server has an empty storage without the bucket.
+    [ "${1:-}" != files ] || tool storage-setup
+    compose run --rm -T backup /usr/local/bin/restore.sh "$@"
+    ;;
+  admin) podman exec tastora_api_1 node dist/cli/grant-admin.js "${2:?Name an email address}" ;;
+  compose) shift; compose "$@" ;;
+  *) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac
