@@ -38,7 +38,7 @@ jobs:
       TOKEN: ${{ secrets.GITHUB_TOKEN }}
       ACTOR: ${{ github.actor }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: podman login ghcr.io --username "$ACTOR" --password-stdin <<<"$TOKEN"
       - run: |
           podman build --tag "$NAME:$VERSION" --file infrastructure/podman/${{ matrix.image }}.Containerfile \
@@ -62,7 +62,7 @@ jobs:
       TOKEN: ${{ secrets.GITHUB_TOKEN }}
       ACTOR: ${{ github.actor }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Prepare the connection
         run: |
           install -d -m 700 ~/.ssh
@@ -101,7 +101,7 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars[matrix.app.project] }}
       RELEASE: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       # Settings such as NEXT_PUBLIC_API_URL come from the project at Vercel.
       - run: pnpm dlx vercel@69.10.0 pull --yes --environment production --token "$VERCEL_TOKEN"
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm --filter e2e exec playwright install --with-deps chromium
       - run: pnpm test:smoke
