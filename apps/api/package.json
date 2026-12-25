@@ -20,6 +20,7 @@
     "test:sandbox": "jest --config jest.sandbox.config.js",
     "db:seed": "prisma db execute --file ../../infrastructure/database/seeds/cuisines.sql && prisma db execute --file ../../infrastructure/database/seeds/places.sql",
     "admin:grant": "tsx src/cli/grant-admin.ts",
+    "demo:seed": "tsx src/cli/seed-demo.ts",
     "storage:setup": "tsx src/cli/setup-storage.ts"
   },
   "dependencies": {

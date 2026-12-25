@@ -86,10 +86,13 @@ function createQueryClient() {
 
 export function ApiProvider({
   baseUrl,
+  liveUrl = baseUrl,
   app,
   children,
 }: {
   baseUrl: string;
+  /** Where the live connection goes, when that differs. */
+  liveUrl?: string;
   app: AppName;
   children: ReactNode;
 }) {
@@ -99,7 +102,7 @@ export function ApiProvider({
     <QueryClientProvider client={queryClient}>
       <ApiContext value={api}>
         <AuthProvider client={api.client}>
-          <LiveProvider baseUrl={baseUrl} client={api.client} isForPeople={app !== 'admin'}>
+          <LiveProvider baseUrl={liveUrl} client={api.client} isForPeople={app !== 'admin'}>
             <PushRenewal />
             {children}
           </LiveProvider>

@@ -233,6 +233,22 @@ Set `SENTRY_DSN` on the server and `NEXT_PUBLIC_SENTRY_DSN` at Vercel, from Sent
 own. Emails, phone numbers, positions, bodies and queries of requests are removed before a report leaves.
 `SENTRY_TRACES_SAMPLE_RATE` is the share of requests that are traced through the API and its database.
 
+## Test site on Vercel
+
+A site to try things on, without a server or a domain. It is not for real customers: there are no texts,
+emails or online payments, no worker, no backups, and its accounts share one password.
+
+- The API is a Vercel Function (`apps/api/api/index.mjs`, project `tastora-api`). Each deployment updates
+  its database and adds the test accounts and the test restaurant (`infrastructure/vercel/build-api.sh`).
+- The database and the file storage are from Neon and Redis is from Upstash, both through the Vercel
+  Marketplace. Neon's settings arrive by themselves. `REDIS_URL` must be a `rediss://` address.
+- `apps/api/vercel.json` runs it in Singapore, beside the database.
+- The apps have `APP_PROXY_URL`, their own address. They pass requests on to `NEXT_PUBLIC_API_URL`, so that
+  sign-in lasts on `*.vercel.app`. Leave it out in production.
+- `DEMO_PASSWORD` is the password of `customer@`, `partner@`, `delivery@` and `admin@tastora.test`. Without
+  it, a deployment leaves the database alone.
+- Repeated work, such as finding a rider, runs only while someone uses the site.
+
 ## Containers on your own machine
 
 ```bash
