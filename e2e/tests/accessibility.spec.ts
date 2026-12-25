@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { AxeBuilder } from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { openKitchen, payInCash, startOrder } from './ordering-support';
@@ -182,6 +183,13 @@ for (const [about, paths] of Object.entries(STAFF_PAGES)) {
     await payInCash(customer);
     await expect(customer.getByText('Waiting for the restaurant')).toBeVisible();
     await customer.context().close();
+    // This list opens on what waits for a review.
+    await sql(
+      `WITH owner AS (INSERT INTO users (email) VALUES ($1) RETURNING id)
+       INSERT INTO restaurants (owner_id, name, slug, status, fssai_number, submitted_at)
+       SELECT id, 'Waiting Kitchen', $2, 'in_review', '12345678901234', now() FROM owner`,
+      [uniqueEmail('owner'), `waiting-${randomUUID()}`],
+    );
     await signInAsAdmin(page);
     const details = [];
     for (const path of ['/orders', '/restaurants', '/users', '/payments'].filter((p) =>

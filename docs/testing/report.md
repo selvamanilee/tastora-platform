@@ -118,10 +118,16 @@ The first four rows repeat in CI on every push.
 | Error reports                                             | A crash in the browser arrives without email, phone or position        |
 | Backup of 200,000 orders                                  | 119 MB in 13 seconds, encrypted. A trial restore takes 18 seconds      |
 
-It found four faults, now fixed: started containers kept the lock that prevents two deployments at once,
-so the second deployment would have been refused; the migrations image could not find a schema; error
-reports let the tracker note IP addresses; and a new server with an empty bucket would have emptied the
-current backup of the files.
+It found these faults, now fixed:
+
+- Started containers kept the lock that prevents two deployments at once, so every later deployment would
+  have been refused.
+- The migrations image could not find a schema.
+- Error reports let the tracker note IP addresses.
+- A new server with an empty bucket would have emptied the current backup of the files.
+- On Ubuntu 24.04, a security setting kept PostgreSQL from starting and Nginx from loading a renewed
+  certificate. Only the run on GitHub's machines showed this.
+- In a fresh copy of the code, the database client was made before the package that it needs.
 
 ## Defects found and fixed
 
