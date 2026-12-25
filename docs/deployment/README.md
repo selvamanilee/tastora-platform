@@ -240,8 +240,12 @@ emails or online payments, no worker, no backups, and its accounts share one pas
 
 - The API is a Vercel Function (`apps/api/api/index.mjs`, project `tastora-api`). Each deployment updates
   its database and adds the test accounts and the test restaurant (`infrastructure/vercel/build-api.sh`).
-- The database and the file storage are from Neon and Redis is from Upstash, both through the Vercel
-  Marketplace. Neon's settings arrive by themselves. `REDIS_URL` must be a `rediss://` address.
+- The database and the file storage are from Neon, through the Vercel Marketplace. Their settings arrive by
+  themselves.
+- `REDIS_URL=memory:` replaces Redis. Each process then keeps its own limits, locks and upload tickets, so
+  limits are looser, an upload sometimes has to be tried again, and pages ask for news every few seconds
+  instead of hearing it at once. A `rediss://` address brings all of that back. Never use `memory:` with
+  real customers.
 - `apps/api/vercel.json` runs it in Singapore, beside the database.
 - The apps have `APP_PROXY_URL`, their own address. They pass requests on to `NEXT_PUBLIC_API_URL`, so that
   sign-in lasts on `*.vercel.app`. Leave it out in production.

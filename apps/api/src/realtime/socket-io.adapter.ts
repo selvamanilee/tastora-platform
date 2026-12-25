@@ -15,10 +15,13 @@ export class SocketIoAdapter extends IoAdapter {
   constructor(
     app: INestApplicationContext,
     private readonly origins: string[],
-    redis: Redis,
+    /** Null for a single process. */
+    redis: Redis | null,
   ) {
     super(app);
-    this.connections = [redis.duplicate(), redis.duplicate({ maxRetriesPerRequest: null })];
+    this.connections = redis
+      ? [redis.duplicate(), redis.duplicate({ maxRetriesPerRequest: null })]
+      : [];
     for (const connection of this.connections) {
       connection.on('error', (error) => this.logger.error(`Redis: ${error.message}`));
     }
@@ -37,7 +40,8 @@ export class SocketIoAdapter extends IoAdapter {
       // Messages from browsers are a token and an id.
       maxHttpBufferSize: 10_000,
     } as ServerOptions);
-    const [publisher, subscriber] = this.connections as [Redis, Redis];
+    const [publisher, subscriber] = this.connections;
+    if (!publisher || !subscriber) return server;
     // Channels, unlike keys, are shared between the numbered databases of a Redis server.
     const key = `tastora:live:${publisher.options.db ?? 0}`;
     server.adapter(createAdapter(this.forgiving(publisher), subscriber, { key }));

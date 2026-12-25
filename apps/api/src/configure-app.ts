@@ -2,6 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { IN_MEMORY } from '@tastora/config';
 import { Logger } from 'nestjs-pino';
 import { RedisService } from './cache/redis.service';
 import { ENV, type Env } from './config/config.module';
@@ -25,7 +26,8 @@ export function configureApp(app: NestExpressApplication): Env {
     exposedHeaders: ['x-request-id'],
   });
   app.setGlobalPrefix('api/v1');
-  app.useWebSocketAdapter(new SocketIoAdapter(app, env.CORS_ORIGINS, app.get(RedisService)));
+  const redis = env.REDIS_URL === IN_MEMORY ? null : app.get(RedisService);
+  app.useWebSocketAdapter(new SocketIoAdapter(app, env.CORS_ORIGINS, redis));
   app.enableShutdownHooks();
 
   const document = SwaggerModule.createDocument(

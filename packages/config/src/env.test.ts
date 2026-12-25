@@ -58,6 +58,12 @@ describe('parseApiEnv', () => {
     );
   });
 
+  it('lets the API do without Redis, but not the worker', () => {
+    const env = { ...valid, REDIS_URL: 'memory:' };
+    expect(parseApiEnv(env).REDIS_URL).toBe('memory:');
+    expect(() => parseWorkerEnv(env)).toThrow(/REDIS_URL/);
+  });
+
   it('refuses development-only settings in production', () => {
     const production = { ...valid, NODE_ENV: 'production' };
     expect(() => parseApiEnv(production)).not.toThrow();

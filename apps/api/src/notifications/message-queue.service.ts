@@ -1,4 +1,5 @@
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { IN_MEMORY } from '@tastora/config';
 import {
   MESSAGE_ATTEMPTS,
   MESSAGE_RETRY_MS,
@@ -27,7 +28,8 @@ const ago = (ms: number) => new Date(Date.now() - ms);
  */
 @Injectable()
 export class MessageQueueService extends RepeatedJobs implements OnModuleDestroy {
-  private readonly queue: Queue<SendMessageJob>;
+  /** Missing without Redis: there is no worker then, and messages stay where they are. */
+  private readonly queue?: Queue<SendMessageJob>;
 
   constructor(
     @Inject(ENV) env: Env,
@@ -35,6 +37,7 @@ export class MessageQueueService extends RepeatedJobs implements OnModuleDestroy
     private readonly prisma: PrismaService,
   ) {
     super('messages', { env, redis }, EVERY_MS);
+    if (env.REDIS_URL === IN_MEMORY) return;
     this.queue = new Queue(MESSAGES_QUEUE, {
       connection: redis,
       defaultJobOptions: {
@@ -57,10 +60,11 @@ export class MessageQueueService extends RepeatedJobs implements OnModuleDestroy
 
   override async onModuleDestroy(): Promise<void> {
     await super.onModuleDestroy();
-    await this.queue.close();
+    await this.queue?.close();
   }
 
   private async enqueue(): Promise<void> {
+    if (!this.queue) return;
     const waiting = await this.prisma.outgoingMessage.findMany({
       where: {
         status: { in: ['pending', 'sending'] },

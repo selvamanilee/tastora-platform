@@ -5,6 +5,8 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import { Inject } from '@nestjs/common';
+import { IN_MEMORY } from '@tastora/config';
 import { startLiveSchema, trackOrderSchema } from '@tastora/schemas';
 import {
   type ClientToServerEvents,
@@ -16,6 +18,7 @@ import {
 } from '@tastora/types';
 import type { Server, Socket } from 'socket.io';
 import { SessionsService } from '../auth/sessions.service';
+import { ENV, type Env } from '../config/config.module';
 import { PrismaService } from '../database/prisma.service';
 import type { Listener } from '../live/live-events.service';
 import { audienceOf } from '../notifications/audience';
@@ -48,10 +51,16 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   @WebSocketServer()
   private readonly server!: Server<ClientToServerEvents, ServerToClientEvents>;
 
+  /** Without Redis, news could reach another process than the page did. Pages then keep asking instead. */
+  private readonly isLive: boolean;
+
   constructor(
+    @Inject(ENV) env: Env,
     private readonly sessions: SessionsService,
     private readonly prisma: PrismaService,
-  ) {}
+  ) {
+    this.isLive = env.REDIS_URL !== IN_MEMORY;
+  }
 
   handleConnection(client: Client): void {
     client.data = { rooms: new Map(), requests: 0 };
@@ -64,7 +73,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   @SubscribeMessage('live.start')
   async start(client: Client, body: unknown): Promise<{ ok: boolean }> {
-    if (++client.data.requests > REQUESTS_ALLOWED) return NO;
+    if (!this.isLive || ++client.data.requests > REQUESTS_ALLOWED) return NO;
     const request = startLiveSchema.safeParse(body);
     if (!request.success) return NO;
     const principal = await this.sessions.authenticate(request.data.accessToken);
@@ -79,7 +88,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   @SubscribeMessage('order.track')
   async track(client: Client, body: unknown): Promise<{ ok: boolean }> {
-    if (++client.data.requests > REQUESTS_ALLOWED) return NO;
+    if (!this.isLive || ++client.data.requests > REQUESTS_ALLOWED) return NO;
     const request = trackOrderSchema.safeParse(body);
     if (!request.success) return NO;
     const { orderId, accessToken } = request.data;
