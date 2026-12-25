@@ -5,11 +5,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
-      - run: |
-          sudo podman version | head -4; sudo podman info | grep -iE "apparmor|runtime|crun|logDriver|eventLogger" 
-          run() { name=$1; shift; echo "=== $name: $*"; sudo podman run -d --name "$name" -e POSTGRES_PASSWORD=x "$@" docker.io/library/postgres:17-bookworm >/dev/null; sleep 12; sudo podman ps -a --filter "name=$name" --format '{{.Status}}'; sudo podman logs "$name" 2>&1 | tail -3; sudo podman exec "$name" pg_isready -h 127.0.0.1; sudo podman top "$name" pid user args | head -8; sudo podman rm -f -t 1 "$name" >/dev/null; }
-          run plain
-          run nnp --security-opt no-new-privileges:true
-          run file --log-driver k8s-file
-          run both --security-opt no-new-privileges:true --log-driver k8s-file
-          sudo dmesg | grep -i denied | tail -5
+      - shell: bash {0}
+        run: |
+          N="--security-opt no-new-privileges:true"
+          sudo podman run -d --name a $N -e POSTGRES_PASSWORD=x docker.io/library/postgres:17-bookworm >/dev/null
+          sudo podman run -d --name b $N --user postgres -e POSTGRES_PASSWORD=x docker.io/library/postgres:17-bookworm >/dev/null
+          sudo podman run -d --name c $N docker.io/library/redis:7-alpine >/dev/null
+          sudo podman run -d --name d $N docker.io/library/nginx:1.28-alpine >/dev/null
+          sudo podman run -d --name e $N docker.io/library/node:22-bookworm-slim node -e 'console.log("node runs");setInterval(()=>{},1e3)' >/dev/null
+          sudo podman run -d --name f $N --cap-drop ALL --read-only --user node docker.io/library/node:22-bookworm-slim node -e 'console.log("node runs");setInterval(()=>{},1e3)' >/dev/null
+          sleep 12
+          for x in a b c d e f; do echo "=== $x"; sudo podman ps -a --filter "name=^$x$" --format '{{.Image}} {{.Status}}'; sudo podman logs $x 2>&1 | tail -2; sudo podman top $x pid user args | head -5; done
+          echo "=== stop"; for x in b c d f; do timeout 25 sudo podman stop -t 5 $x 2>&1 | tail -1; done
+          sudo dmesg | grep -iE 'apparmor.*denied' | cut -c1-260 | sort -k5 | uniq -f 3 | tail -12

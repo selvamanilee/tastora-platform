@@ -174,8 +174,14 @@ const STAFF_PAGES = {
   ],
 };
 for (const [about, paths] of Object.entries(STAFF_PAGES)) {
-  test(`pages for staff ${about}`, async ({ page }) => {
+  test(`pages for staff ${about}`, async ({ page, browser }) => {
     test.setTimeout(100_000);
+    // Something to open in each list, also in an empty database.
+    const customer = await open(browser);
+    await startOrder(customer);
+    await payInCash(customer);
+    await expect(customer.getByText('Waiting for the restaurant')).toBeVisible();
+    await customer.context().close();
     await signInAsAdmin(page);
     const details = [];
     for (const path of ['/orders', '/restaurants', '/users', '/payments'].filter((p) =>

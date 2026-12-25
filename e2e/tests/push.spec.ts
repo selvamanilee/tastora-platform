@@ -40,6 +40,10 @@ test('a browser signs up for push messages and shows them', async ({ page, conte
   await toggle.click();
   await expect(toggle).toBeChecked();
 
+  // A message that comes while the service worker still starts is lost.
+  await page.waitForFunction(
+    async () => (await navigator.serviceWorker.ready).active?.state === 'activated',
+  );
   await devtools.send('ServiceWorker.deliverPushMessage', {
     origin: CUSTOMER,
     registrationId: await registered,
