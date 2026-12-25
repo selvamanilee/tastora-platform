@@ -74,6 +74,10 @@ rclone vault mkdir :s3:tastora-backups
 ./tastora deploy one
 expect 'version' one "$(version)"
 
+# As after a renewal. Fails where processes may not signal each other.
+podman exec tastora_nginx_1 nginx -s reload
+echo 'ok: Nginx can load a new certificate'
+
 step 'Backup'
 sql "INSERT INTO cuisines (id, name, slug, updated_at) VALUES (gen_random_uuid(), 'Kept', 'kept', now())"
 expect 'one more cuisine' 1 "$(sql "SELECT count(*) FROM cuisines WHERE slug = 'kept'")"
