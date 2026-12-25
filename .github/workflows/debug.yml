@@ -1,0 +1,15 @@
+name: Debug
+on: { push: { branches: ['claude/**'] } }
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - run: |
+          sudo podman version | head -4; sudo podman info | grep -iE "apparmor|runtime|crun|logDriver|eventLogger" 
+          run() { name=$1; shift; echo "=== $name: $*"; sudo podman run -d --name "$name" -e POSTGRES_PASSWORD=x "$@" docker.io/library/postgres:17-bookworm >/dev/null; sleep 12; sudo podman ps -a --filter "name=$name" --format '{{.Status}}'; sudo podman logs "$name" 2>&1 | tail -3; sudo podman exec "$name" pg_isready -h 127.0.0.1; sudo podman top "$name" pid user args | head -8; sudo podman rm -f -t 1 "$name" >/dev/null; }
+          run plain
+          run nnp --security-opt no-new-privileges:true
+          run file --log-driver k8s-file
+          run both --security-opt no-new-privileges:true --log-driver k8s-file
+          sudo dmesg | grep -i denied | tail -5
