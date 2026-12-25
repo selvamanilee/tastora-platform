@@ -1,7 +1,7 @@
 'use client';
 
 import type { Page } from '@tastora/types';
-import { Pager, QueryView, SelectField, TextField } from '@tastora/ui';
+import { Pager, QueryView, ScrollTable, SelectField, TextField } from '@tastora/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { PAGE_SIZE } from './use-table';
 
@@ -45,7 +45,7 @@ export function DataTable<T>({
             <p>{empty}</p>
           ) : (
             <>
-              <div className="relative overflow-x-auto" aria-busy={query.isFetching}>
+              <ScrollTable label={plural} aria-busy={query.isFetching}>
                 <table className={`w-full border-collapse text-left ${className}`}>
                   <thead>
                     <tr className="border-b-2 border-foreground">
@@ -74,7 +74,7 @@ export function DataTable<T>({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollTable>
               <Pager
                 total={total}
                 page={page}

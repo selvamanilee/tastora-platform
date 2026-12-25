@@ -8,6 +8,7 @@
     "lint": "eslint ."
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.63.0",
     "@tastora/eslint-config": "workspace:*",
     "@tastora/tsconfig": "workspace:*",

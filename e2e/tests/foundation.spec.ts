@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { CUSTOMER, expectNoSidewaysScroll, PARTNER } from './support';
+import { ADMIN, CUSTOMER, DELIVERY, expectNoSidewaysScroll, PARTNER } from './support';
 
 const PORTALS = [
   { name: 'Partner', url: PARTNER },
-  { name: 'Delivery', url: 'http://localhost:3003' },
+  { name: 'Delivery', url: DELIVERY },
 ];
 
 test('customer home shows the cuisines stored in the database', async ({ page }) => {
@@ -15,6 +15,17 @@ test('customer home shows the cuisines stored in the database', async ({ page })
     cuisines.map((c) => c.name),
   );
   await expectNoSidewaysScroll(page);
+});
+
+test('every app tells browsers what other sites may not do with it', async ({ request }) => {
+  for (const site of [CUSTOMER, PARTNER, DELIVERY, ADMIN]) {
+    const headers = (await request.get(site)).headers();
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['permissions-policy']).toContain('camera=()');
+    expect(headers).not.toHaveProperty('x-powered-by');
+  }
 });
 
 test('customer home recovers when the API comes back', async ({ page }) => {

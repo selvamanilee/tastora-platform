@@ -46,7 +46,7 @@ export class AdminOrdersService {
       AND: [
         inView(view),
         { status, createdAt: inDays({ from, to }) },
-        search ? ordersMatching(search) : {},
+        search ? await ordersMatching(this.prisma, search) : {},
       ],
     };
     const direction = view === 'active' || view === 'late' ? 'asc' : 'desc';

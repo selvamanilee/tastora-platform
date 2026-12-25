@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   type ArgumentsHost,
   Catch,
@@ -18,7 +19,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const response = http.getResponse<Response>();
-    const requestId = String(http.getRequest<Request>().id);
+    // The logger gives ids under /api/v1 only.
+    const requestId = String(http.getRequest<Request>().id ?? randomUUID());
 
     const status = statusOf(exception);
     if (status >= 500) this.logger.error(exception);

@@ -36,7 +36,7 @@ export function AuthPage({
   }, [done, router]);
 
   return (
-    <div className="grid min-h-svh grid-rows-[auto_1fr] lg:grid-cols-[2fr_3fr] lg:grid-rows-1">
+    <div className="grid min-h-svh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] lg:grid-cols-[2fr_3fr] lg:grid-rows-1">
       <header className={cn('px-5 py-6 sm:px-10', TONES[tone])}>
         <Link href="/" className="inline-block rounded-sm">
           <Wordmark product={product} />

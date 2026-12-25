@@ -54,7 +54,7 @@ export function PartnerBalances() {
         <Button
           variant="link"
           className="min-h-0"
-          aria-label={`Record a payment with ${partner.name ?? partner.phone}`}
+          aria-label={`Record payment with ${partner.name ?? partner.phone}`}
           onClick={() => setPaying(partner)}
         >
           Record payment

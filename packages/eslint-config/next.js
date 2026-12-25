@@ -1,5 +1,5 @@
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTypescript from 'eslint-config-next/typescript';
-import { ignores, rules } from './base.js';
+import { ignores, promises, rules } from './base.js';
 
-export default [ignores, ...nextVitals, ...nextTypescript, rules];
+export default [ignores, ...nextVitals, ...nextTypescript, rules, promises];

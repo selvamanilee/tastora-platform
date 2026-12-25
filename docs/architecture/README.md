@@ -343,6 +343,8 @@ spreadsheet would run as a formula is made harmless.
 - There are no tax invoices or TDS and TCS statements. Ask your accountant what you must issue.
 - Reports read the live tables. With millions of orders they will need summaries of their own.
 - Support cannot receive pictures.
+- The apps' content policy stops framing and plugins but does not limit scripts, because Razorpay's window
+  loads its own.
 - Orders delivered before Phase 9 got their commission at 20%, the starting rate, when it was installed.
 
 - Areas are placed by PIN code and are approximate, a few by several kilometres. The browser's own

@@ -2,7 +2,8 @@
 
 A multi-vendor food ordering and delivery marketplace for India. Discover. Order. Enjoy.
 
-**Status: Phase 10 of 12 (real-time and notifications).** Customers find restaurants that deliver to them, fill a cart, use
+**Status: Phase 11 of 12 (testing and optimization). Not ready for production: see the
+[test report](docs/testing/report.md).** Customers find restaurants that deliver to them, fill a cart, use
 coupons, and pay online through Razorpay or in cash on delivery. Owners manage their restaurant and
 menu; administrators approve restaurants, make coupons, set fees and tax rates, refund payments and
 compare each day with Razorpay's records. Restaurants accept orders and cook them from a kitchen board,

@@ -9,6 +9,7 @@ import {
   Pager,
   ProblemNotice,
   QueryView,
+  ScrollTable,
   StatusTag,
   TextField,
   useForm,
@@ -41,7 +42,7 @@ export function ReconciliationList() {
               <p>No reports yet.</p>
             ) : (
               <>
-                <div className="relative overflow-x-auto" aria-busy={query.isFetching}>
+                <ScrollTable label="Days compared" aria-busy={query.isFetching}>
                   <table className="w-full min-w-[44rem] border-collapse text-left">
                     <thead>
                       <tr className="border-b-2 border-foreground">
@@ -79,7 +80,7 @@ export function ReconciliationList() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </ScrollTable>
                 <Pager
                   total={data.total}
                   page={page}

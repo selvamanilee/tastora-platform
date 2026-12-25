@@ -4,7 +4,13 @@ import type { DishResult, DishSort, FoodType, Page, SearchSuggestions } from '@t
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 import { itemParts, toMenuItem } from '../restaurants/views';
-import { deliveredTo, servingRestaurants, type ServingRow, textMatches } from './service-area';
+import {
+  servingRestaurants,
+  type ServingRow,
+  textMatches,
+  totalOf,
+  WITH_TOTAL,
+} from './service-area';
 
 const SUGGESTED_RESTAURANTS = 4;
 const SUGGESTED_DISHES = 6;
@@ -38,7 +44,6 @@ export class SearchService {
     const { search, openNow, vegOnly, sort, page, pageSize } = query;
     const nameMatches = textMatches(Prisma.sql`i.name`, search, lenient);
     const conditions = [
-      deliveredTo(query),
       Prisma.sql`(${nameMatches} OR ${textMatches(Prisma.sql`m.name`, search, lenient)})`,
     ];
     if (openNow) conditions.push(Prisma.sql`"isOpen"`);
@@ -50,17 +55,21 @@ export class SearchService {
       price_low: Prisma.sql`i.price_paise, "distanceMeters"`,
       price_high: Prisma.sql`i.price_paise DESC, "distanceMeters"`,
     };
-    const serving = servingRestaurants(query);
+    const serving = servingRestaurants(query, { delivered: true });
     const matching = Prisma.sql`${AVAILABLE_DISHES} AND ${Prisma.join(conditions, ' AND ')}`;
 
-    const [rows, [count]] = await Promise.all([
-      this.prisma.$queryRaw<(ServingRow & { itemId: string; name: string; slug: string })[]>`
-        ${serving} SELECT serving.*, i.id AS "itemId", r.name, r.slug ${matching}
+    const rows = await this.prisma.$queryRaw<
+      (ServingRow & { itemId: string; name: string; slug: string; total: number })[]
+    >`
+        ${serving} SELECT serving.*, ${WITH_TOTAL}, i.id AS "itemId", r.name, r.slug ${matching}
         ORDER BY "isOpen" DESC, ${order[sort]}, i.name, i.id
-        LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
-      this.prisma.$queryRaw<{ total: number }[]>`
+        LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+    const total = await totalOf(
+      rows,
+      page,
+      () => this.prisma.$queryRaw<{ total: number }[]>`
         ${serving} SELECT count(*)::int AS total ${matching}`,
-    ]);
+    );
     const items = await this.prisma.foodItem.findMany({
       where: { id: { in: rows.map((row) => row.itemId) } },
       include: itemParts,
@@ -69,7 +78,7 @@ export class SearchService {
     return {
       page,
       pageSize,
-      total: count?.total ?? 0,
+      total,
       items: rows.flatMap((row) => {
         const item = byId.get(row.itemId);
         if (!item) return [];
@@ -97,7 +106,7 @@ export class SearchService {
     const { search } = query;
     const matches = (column: Prisma.Sql) => textMatches(column, search, lenient);
     const closeness = (column: Prisma.Sql) => Prisma.sql`word_similarity(${search}, ${column})`;
-    const serving = servingRestaurants(query);
+    const serving = servingRestaurants(query, { delivered: true });
 
     const [cuisines, restaurants, dishes] = await Promise.all([
       this.prisma.$queryRaw<SearchSuggestions['cuisines']>`
@@ -107,12 +116,12 @@ export class SearchService {
       this.prisma.$queryRaw<SearchSuggestions['restaurants']>`
         ${serving} SELECT r.name, r.slug
         FROM serving JOIN restaurants r ON r.id = "restaurantId"
-        WHERE ${deliveredTo(query)} AND ${matches(Prisma.sql`r.name`)}
+        WHERE ${matches(Prisma.sql`r.name`)}
         ORDER BY ${closeness(Prisma.sql`r.name`)} DESC, "isOpen" DESC, "distanceMeters", r.name
         LIMIT ${SUGGESTED_RESTAURANTS}`,
       this.prisma.$queryRaw<{ name: string; foodType: FoodType }[]>`
         ${serving} SELECT min(i.name) AS name, i.food_type::text AS "foodType"
-        ${AVAILABLE_DISHES} AND ${deliveredTo(query)} AND ${matches(Prisma.sql`i.name`)}
+        ${AVAILABLE_DISHES} AND ${matches(Prisma.sql`i.name`)}
         GROUP BY lower(i.name), i.food_type
         ORDER BY max(${closeness(Prisma.sql`i.name`)}) DESC, count(*) DESC, 1
         LIMIT ${SUGGESTED_DISHES}`,

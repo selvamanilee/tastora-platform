@@ -9,6 +9,7 @@ import {
   Button,
   ButtonLink,
   QueryView,
+  ScrollTable,
   Section,
   StatusTag,
   useCan,
@@ -91,7 +92,7 @@ function Details({ user }: { user: AdminUser }) {
             : `Placed ${orders.placed} and received ${orders.delivered}, for ${formatPaise(orders.spentPaise)} in total.`}
         </p>
         {can('orders:read') && orders.latest.length > 0 && (
-          <div className="relative mt-4 overflow-x-auto">
+          <ScrollTable label="Orders" className="mt-4">
             <table aria-label="Latest orders" className="w-full min-w-[56rem] text-left">
               <thead>
                 <tr className="border-b-2 border-foreground">
@@ -117,7 +118,7 @@ function Details({ user }: { user: AdminUser }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollTable>
         )}
       </Section>
     </>

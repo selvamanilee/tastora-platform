@@ -9,6 +9,12 @@ export const PARTNER = 'http://localhost:3002';
 export const DELIVERY = 'http://localhost:3003';
 export const ADMIN = 'http://localhost:3004';
 export const PASSWORD = 'correct horse battery';
+/** Enough of a document for an upload. */
+export const PDF = {
+  name: 'scan.pdf',
+  mimeType: 'application/pdf',
+  buffer: Buffer.from('%PDF-1.4\n'),
+};
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
 const DATABASE_URL =

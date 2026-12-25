@@ -10,3 +10,9 @@ onlyBuiltDependencies:
   - prisma
   - sharp
   - unrs-resolver
+
+# Fixed releases of what the Prisma CLI brings along. Remove them once Prisma asks for these itself.
+# GHSA advisories: ReDoS in effect, SQL injection in mysql2 (which Tastora never runs).
+overrides:
+  effect@<3.22.1: ^3.22.1
+  mysql2@<3.25.0: ^3.25.0

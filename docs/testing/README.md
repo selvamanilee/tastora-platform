@@ -1,10 +1,17 @@
 # Testing
 
+The latest results are in the [test report](report.md).
+
 | Command                 | Covers                               | Needs                                                                                       |
 | ----------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
 | `pnpm test`             | Logic in isolation                   | Nothing                                                                                     |
 | `pnpm test:integration` | API and worker against real services | PostgreSQL, Redis and storage; `TEST_DATABASE_URL`, `TEST_REDIS_URL`, `TEST_STORAGE_BUCKET` |
 | `pnpm test:e2e`         | Browser journeys, desktop and mobile | API, worker and all four web apps running, with seeded data                                 |
+
+`security.test.ts` finds every endpoint in the API's own description, so a new one is covered without
+adding it. If it needs no login, add it to the list there. `database.test.ts` fails when the migrations and
+the schema differ. `journey.spec.ts` takes one order through all four apps, and `accessibility.spec.ts`
+visits every page. Add new pages to its lists.
 
 The e2e tests also need the fake Razorpay (`pnpm payments:fake`), `SMS_PROVIDER=console`, `EMAIL_PROVIDER=console`, the `WEB_PUSH_` keys, `DATABASE_URL` and `REDIS_URL`. They leave test
 accounts, restaurants and hidden cuisines behind, so run them against a development database only.
@@ -40,3 +47,31 @@ test mode keys in `.env`, comment out `RAZORPAY_FAKE_URL`, and run `pnpm test:sa
 reads payments and refunds, and checks refusals. Then pay, fail and refund once in the app, which
 needs a person at Razorpay's window. The background jobs do not run by themselves when `NODE_ENV` is `test`; tests
 call them.
+
+## Load test
+
+It fills a database of its own (about 700 MB, one minute) and then plays 100 people for 40 seconds. It
+fails when a request fails or an ordinary read has a p95 of more than 500 ms. Build the API first, and stop
+everything else on the machine.
+
+```bash
+createdb -h localhost -U tastora tastora_load
+```
+
+```bash
+LOAD_DATABASE_URL=postgresql://tastora:tastora_local@localhost:5432/tastora_load pnpm --filter api load:data
+```
+
+Start a second API on that database and leave it running:
+
+```bash
+DATABASE_URL=postgresql://tastora:tastora_local@localhost:5432/tastora_load REDIS_URL=redis://localhost:6379/5 API_PORT=3101 LOG_LEVEL=warn pnpm --filter api start
+```
+
+```bash
+pnpm --filter api load:run
+```
+
+`LOAD_API_URL`, `LOAD_SECONDS` and `LOAD_PAUSE_MS` change where, how long and how fast. The people sign in
+with accounts that only the load database has. Each sends an address of its own, which the API believes only
+from its own machine, so run it there. Never point it at a real database: it places orders.

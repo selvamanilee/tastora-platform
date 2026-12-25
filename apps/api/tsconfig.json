@@ -6,5 +6,5 @@
     "strictPropertyInitialization": false,
     "types": ["node", "jest"]
   },
-  "include": ["src", "test", "sandbox", "prisma.config.ts"]
+  "include": ["src", "test", "load", "sandbox", "prisma.config.ts"]
 }

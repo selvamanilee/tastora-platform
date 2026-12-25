@@ -60,7 +60,7 @@ function Restaurant({ restaurant }: { restaurant: PublicRestaurant }) {
   const branch = restaurant.branches.find(({ id }) => id === branchId);
   return (
     <>
-      <div className="grid gap-6 md:grid-cols-[1fr_minmax(0,24rem)] md:gap-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[1fr_minmax(0,24rem)] md:gap-12">
         <div className="md:order-last">
           {coverImageId ? (
             <Photo id={coverImageId} alt="" className="aspect-[8/5] w-full" fallback={plate} />
@@ -70,7 +70,9 @@ function Restaurant({ restaurant }: { restaurant: PublicRestaurant }) {
         </div>
         <div>
           <div className="flex items-start justify-between gap-4">
-            <h1 className="display-type text-[clamp(2.25rem,6vw,3.75rem)] break-words">{name}</h1>
+            <h1 className="display-type min-w-0 text-[clamp(2.25rem,6vw,3.75rem)] break-words">
+              {name}
+            </h1>
             <FavouriteButton restaurant={restaurant} />
           </div>
           <p className="mt-3 text-lg">{cuisineNames(restaurant)}</p>

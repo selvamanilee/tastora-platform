@@ -4,6 +4,7 @@ import {
   clearLimits,
   expectNoSidewaysScroll,
   PARTNER,
+  PDF,
   register,
   openSection,
   signInAsAdmin,
@@ -11,7 +12,6 @@ import {
 } from './support';
 
 const API = 'http://localhost:3001/api/v1';
-const PDF = { name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') };
 // A 1×1 PNG.
 const PNG = {
   name: 'dosa.png',

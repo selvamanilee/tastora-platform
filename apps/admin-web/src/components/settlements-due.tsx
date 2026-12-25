@@ -4,7 +4,7 @@ import { useSettlementsDue } from '@tastora/api-client/admin';
 import { useAction, useApi, useInvalidate } from '@tastora/api-client/react';
 import { formatPaise } from '@tastora/schemas';
 import type { RestaurantDue } from '@tastora/types';
-import { ActionError, Button, daysAgo, QueryView, TextField } from '@tastora/ui';
+import { ActionError, Button, daysAgo, QueryView, ScrollTable, TextField } from '@tastora/ui';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -53,7 +53,7 @@ function DueList({ due, until }: { due: RestaurantDue[]; until: string }) {
   if (due.length === 0) return <p>Nothing is owed for these days.</p>;
   return (
     <>
-      <div className="relative overflow-x-auto">
+      <ScrollTable label="Settlements due">
         <table className="w-full min-w-[46rem] border-collapse text-left">
           <thead>
             <tr className="border-b-2 border-foreground">
@@ -112,7 +112,7 @@ function DueList({ due, until }: { due: RestaurantDue[]; until: string }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollTable>
       <p className="mt-6 text-xl font-bold" aria-live="polite">
         {formatPaise(chosen.reduce((sum, { amountPaise }) => sum + amountPaise, 0))} to{' '}
         {chosen.length} {chosen.length === 1 ? 'restaurant' : 'restaurants'}

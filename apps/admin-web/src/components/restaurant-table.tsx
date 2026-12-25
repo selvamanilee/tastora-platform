@@ -2,7 +2,7 @@
 
 import { useAdminRestaurants } from '@tastora/api-client/react';
 import { RESTAURANT_STATUSES, type RestaurantStatus } from '@tastora/types';
-import { ButtonLink, Pager, QueryView, SelectField, TextField } from '@tastora/ui';
+import { ButtonLink, Pager, QueryView, ScrollTable, SelectField, TextField } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDate } from './format';
 import { RestaurantStatusTag, STATUS_LABEL } from './restaurant-status';
@@ -62,7 +62,7 @@ export function RestaurantTable() {
               </p>
             ) : (
               <>
-                <div className="relative overflow-x-auto" aria-busy={query.isFetching}>
+                <ScrollTable label="Restaurants" aria-busy={query.isFetching}>
                   <table className="w-full min-w-[44rem] border-collapse text-left">
                     <thead>
                       <tr className="border-b-2 border-foreground">
@@ -102,7 +102,7 @@ export function RestaurantTable() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </ScrollTable>
                 <Pager
                   total={data.total}
                   page={page}

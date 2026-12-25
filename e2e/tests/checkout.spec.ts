@@ -8,28 +8,17 @@ import {
   grantAdmin,
   openSection,
   PASSWORD,
-  readCode,
   register,
   sql,
   uniqueEmail,
   uniquePhone,
 } from './support';
-import { addKitchen, fillAddress, menu } from './ordering-support';
+import { addKitchen, fillAddress, menu, verifyPhone } from './ordering-support';
 
 test.beforeEach(clearLimits);
 
 const total = (page: Page) =>
   page.getByRole('region', { name: 'Your bill' }).getByText(/^₹/).last();
-
-async function verifyPhone(page: Page) {
-  const phone = uniquePhone();
-  await page.getByLabel('Mobile number').fill(phone);
-  await page.getByRole('button', { name: 'Text me a code' }).click();
-  await expect(page.getByLabel('6-digit code')).toBeVisible();
-  await page.getByLabel('6-digit code').fill(await readCode(phone));
-  await page.getByRole('button', { name: 'Save number' }).click();
-  await expect(page.getByLabel('6-digit code')).toBeHidden();
-}
 
 test('a visitor picks a dish, signs up, and finds the same choice waiting', async ({ page }) => {
   const { slug } = await addKitchen();

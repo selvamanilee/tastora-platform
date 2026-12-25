@@ -8,7 +8,7 @@ import {
   type PaymentProvider,
   type PaymentStatus,
 } from '@tastora/types';
-import { ButtonLink, Pager, QueryView, SelectField, TextField } from '@tastora/ui';
+import { ButtonLink, Pager, QueryView, ScrollTable, SelectField, TextField } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDate } from './format';
 import { PAYMENT_LABEL, PaymentTag, PROVIDER_LABEL } from './payment-labels';
@@ -80,7 +80,7 @@ export function PaymentTable() {
               <p>{search || provider || status ? 'No payments match.' : 'No payments yet.'}</p>
             ) : (
               <>
-                <div className="relative overflow-x-auto" aria-busy={query.isFetching}>
+                <ScrollTable label="Payments" aria-busy={query.isFetching}>
                   <table className="w-full min-w-[48rem] border-collapse text-left">
                     <thead>
                       <tr className="border-b-2 border-foreground">
@@ -126,7 +126,7 @@ export function PaymentTable() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </ScrollTable>
                 <Pager
                   total={data.total}
                   page={page}

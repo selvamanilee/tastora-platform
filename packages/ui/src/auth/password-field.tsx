@@ -14,8 +14,7 @@ export function PasswordField(props: ComponentProps<typeof TextField>) {
       action={
         <button
           type="button"
-          aria-pressed={visible}
-          aria-label="Show password"
+          aria-label={visible ? 'Hide password' : 'Show password'}
           onClick={() => setVisible(!visible)}
           className="min-h-11 rounded-md px-3.5 font-semibold underline underline-offset-4"
         >

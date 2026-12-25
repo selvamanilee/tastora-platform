@@ -99,6 +99,10 @@ model User {
   partnerTransfers   PartnerTransfer[]
   pushDevices        PushDevice[]
 
+  // Let staff search by part of a name, address or number without reading every account.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([createdAt])
   @@map("users")
 }
@@ -444,6 +448,8 @@ model Review {
 
   @@unique([restaurantId, userId])
   @@index([restaurantId, updatedAt])
+  /// Holds all that a restaurant's rating is worked out from, so the reviews are not read.
+  @@index([restaurantId, hiddenAt, rating])
   @@index([userId])
   @@map("reviews")
 }
@@ -691,6 +697,8 @@ model Order {
   tickets     SupportTicket[]
 
   @@unique([customerId, idempotencyKey])
+  @@index([restaurantName(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([createdAt])
   @@index([status, createdAt])
   @@index([customerId, createdAt])
   @@index([branchId, status, placedAt])
@@ -830,6 +838,7 @@ model OutgoingMessage {
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
   device       PushDevice?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
 
+  @@unique([notificationId, deviceId], map: "outgoing_messages_once_per_device")
   @@index([notificationId])
   @@index([deviceId])
   @@index([createdAt])
@@ -1229,6 +1238,8 @@ model DeliveryAssignment {
 
   @@index([orderId])
   @@index([partnerId, endedAt])
+  /// Holds all that a partner's balance is added up from, so the rows are not read.
+  @@index([partnerId, earnedPaise, collectedPaise])
   @@index([status, expiresAt])
   @@map("delivery_assignments")
 }

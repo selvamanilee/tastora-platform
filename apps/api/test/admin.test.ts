@@ -49,6 +49,23 @@ describe('orders for staff', () => {
     expect(await find('search=nobody')).toEqual([]);
   });
 
+  it('finds an order by its customer when hundreds of others match too', async () => {
+    const ops = await t.staff('operations_manager');
+    const { id } = await cooked();
+    const { customerId } = await t.prisma.order.findUniqueOrThrow({ where: { id } });
+    await t.prisma.user.update({ where: { id: customerId }, data: { name: 'Crowded 0' } });
+    const find = async () =>
+      (await ops.send('get', '/admin/orders?search=crowded').expect(200)).body.total;
+    expect(await find()).toBe(1);
+    await t.prisma.user.createMany({
+      data: Array.from({ length: 501 }, (_, i) => ({
+        name: `Crowded ${i + 1}`,
+        email: `crowded-${i}@example.com`,
+      })),
+    });
+    expect(await find()).toBe(1);
+  });
+
   it('cancels an order that is being made, and gives the money back', async () => {
     const ops = await t.staff('operations_manager');
     const { asha, id } = await cooked({ provider: 'razorpay' });

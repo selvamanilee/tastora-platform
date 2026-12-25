@@ -18,11 +18,12 @@ import {
   toMenuCategory,
 } from '../restaurants/views';
 import {
-  deliveredTo,
   discoverable,
   servingRestaurants,
   type ServingRow,
   textMatches,
+  totalOf,
+  WITH_TOTAL,
 } from './service-area';
 
 const summaryParts = {
@@ -56,8 +57,8 @@ export class PublicRestaurantsService {
   async summaries(ids: string[], location: LocationQuery): Promise<PublicRestaurantSummary[]> {
     if (ids.length === 0) return [];
     const rows = await this.prisma.$queryRaw<ServingRow[]>`
-      ${servingRestaurants(location)}
-      SELECT * FROM serving WHERE "restaurantId" = ANY(${ids}::uuid[])
+      ${servingRestaurants(location, { ids })}
+      SELECT * FROM serving
       ORDER BY array_position(${ids}::uuid[], "restaurantId")`;
     return this.describe(rows);
   }
@@ -125,7 +126,7 @@ export class PublicRestaurantsService {
     lenient: boolean,
   ): Promise<Page<PublicRestaurantSummary>> {
     const { search, cuisine, openNow, pureVeg, minRating, sort, page, pageSize } = query;
-    const conditions = [deliveredTo(query)];
+    const conditions = [Prisma.sql`TRUE`];
     if (openNow) conditions.push(Prisma.sql`"isOpen"`);
     if (pureVeg) conditions.push(Prisma.sql`"isPureVeg"`);
     if (minRating) conditions.push(Prisma.sql`average >= ${minRating}::float8`);
@@ -138,17 +139,19 @@ export class PublicRestaurantsService {
     const matching = Prisma.sql`
       FROM serving JOIN restaurants r ON r.id = "restaurantId"
       WHERE ${Prisma.join(conditions, ' AND ')}`;
-    const serving = servingRestaurants(query);
+    const serving = servingRestaurants(query, { delivered: true });
 
-    const [rows, [count]] = await Promise.all([
-      this.prisma.$queryRaw<ServingRow[]>`
-        ${serving} SELECT serving.* ${matching}
+    const rows = await this.prisma.$queryRaw<(ServingRow & { total: number })[]>`
+        ${serving} SELECT serving.*, ${WITH_TOTAL} ${matching}
         ORDER BY "isOpen" DESC, ${ORDER[sort]}, r.name, r.id
-        LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
-      this.prisma.$queryRaw<{ total: number }[]>`
+        LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+    const total = await totalOf(
+      rows,
+      page,
+      () => this.prisma.$queryRaw<{ total: number }[]>`
         ${serving} SELECT count(*)::int AS total ${matching}`,
-    ]);
-    return { items: await this.describe(rows), page, pageSize, total: count?.total ?? 0 };
+    );
+    return { items: await this.describe(rows), page, pageSize, total };
   }
 
   private async describe(rows: ServingRow[]): Promise<PublicRestaurantSummary[]> {

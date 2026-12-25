@@ -1,3 +1,4 @@
+import { ScrollTable } from '../components/scroll-table';
 import { formatOrderNumber, formatPaise } from '@tastora/schemas';
 import type { Settlement, SettlementStatus } from '@tastora/types';
 import { Section } from '../components/page-parts';
@@ -21,7 +22,7 @@ export function SettlementContents({ settlement }: { settlement: Settlement }) {
     <>
       {orders.length > 0 && (
         <Section title="Orders">
-          <div className="relative overflow-x-auto">
+          <ScrollTable label="Orders">
             <table className="w-full min-w-[44rem] border-collapse text-left">
               <thead>
                 <tr className="border-b-2 border-foreground">
@@ -46,7 +47,7 @@ export function SettlementContents({ settlement }: { settlement: Settlement }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollTable>
         </Section>
       )}
       {adjustments.length > 0 && (

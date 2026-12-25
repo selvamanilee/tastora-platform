@@ -9,6 +9,7 @@ import { ApiBody, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { ApiException } from './api-exception';
+import { checkStorable } from './storable-text.pipe';
 
 type OpenApiSchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>['schema'];
 
@@ -19,6 +20,7 @@ class ZodPipe<T> implements PipeTransform<unknown, T> {
   constructor(private readonly schema: z.ZodType<T>) {}
 
   transform(value: unknown): T {
+    checkStorable(value);
     const result = this.schema.safeParse(value);
     if (result.success) return result.data;
     throw new ApiException(

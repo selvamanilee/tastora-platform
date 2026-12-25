@@ -20,6 +20,7 @@ export { Photo } from './components/photo';
 export { PortalPage } from './components/portal-page';
 export { ProblemNotice } from './components/problem-notice';
 export { QueryView } from './components/query-view';
+export { ScrollTable } from './components/scroll-table';
 export { Skeleton } from './components/skeleton';
 export { StatusTag, type StatusTone } from './components/status-tag';
 export { Switch } from './components/switch';

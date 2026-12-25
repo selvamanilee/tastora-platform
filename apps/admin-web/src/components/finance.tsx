@@ -15,6 +15,7 @@ import {
   Button,
   DayRangePicker,
   QueryView,
+  ScrollTable,
   Section,
   StatusTag,
   useDayRange,
@@ -119,7 +120,7 @@ function Report({ report: { orders, money, income, owed, checks } }: { report: F
         </Section>
       </div>
       <Section title="Checks" hint="Each amount is worked out twice, from different records.">
-        <div className="relative overflow-x-auto">
+        <ScrollTable label="Checks">
           <table className="w-full min-w-[44rem] border-collapse text-left">
             <thead>
               <tr className="border-b-2 border-foreground">
@@ -156,7 +157,7 @@ function Report({ report: { orders, money, income, owed, checks } }: { report: F
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollTable>
       </Section>
       <Section title="Owed right now" hint="At this moment, whatever days you chose.">
         <dl className="max-w-xl">

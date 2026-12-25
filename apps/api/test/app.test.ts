@@ -93,6 +93,11 @@ describe('API', () => {
       });
     });
 
+    it('gives an id to a request outside the API too', async () => {
+      const { body } = await http().get('/nope').expect(404);
+      expect(body.error.requestId).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
     it('replaces an unsafe request id', async () => {
       const response = await http().get('/api/v1/health').set('x-request-id', 'a b"c<script>');
       expect(response.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);

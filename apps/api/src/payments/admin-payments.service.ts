@@ -35,7 +35,7 @@ export class AdminPaymentsService {
           ...(isUuid(search) ? [{ id: search }] : []),
           { providerOrderId: search },
           { attempts: { some: { providerPaymentId: search } } },
-          { order: ordersMatching(search) },
+          { order: await ordersMatching(this.prisma, search) },
         ],
       }),
     };
@@ -115,7 +115,7 @@ export class AdminPaymentsService {
         OR: [
           { providerRefundId: search },
           { attempt: { providerPaymentId: search } },
-          { attempt: { payment: { order: ordersMatching(search) } } },
+          { attempt: { payment: { order: await ordersMatching(this.prisma, search) } } },
         ],
       }),
     };

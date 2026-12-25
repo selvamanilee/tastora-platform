@@ -250,7 +250,7 @@ it('agrees with isOpenAt on when a branch is open', async () => {
     for (const minute of [...edges, random(1440)].slice(0, 12)) {
       const at = new Date(Date.UTC(2027, 2, 1 + random(9), 0, minute - 330));
       const [row] = await t.prisma.$queryRaw<ServingRow[]>`
-        ${servingRestaurants({}, at)} SELECT * FROM serving WHERE "restaurantId" = ${id}::uuid`;
+        ${servingRestaurants({}, { at })} SELECT * FROM serving WHERE "restaurantId" = ${id}::uuid`;
       const expected = isOpenAt(hours, holidays, at);
       expect({ at, hours, holidays, isOpen: row!.isOpen }).toEqual({
         at,

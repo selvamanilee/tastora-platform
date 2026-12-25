@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminUsersModule } from './admin-users/admin-users.module';
 import { AccessGuard } from './auth/access.guard';
@@ -7,6 +7,7 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CacheModule } from './cache/cache.module';
 import { RedisService } from './cache/redis.service';
+import { StorableTextPipe } from './common/storable-text.pipe';
 import { ApiExceptionFilter } from './common/api-exception.filter';
 import { LoggerModule } from './common/logger.module';
 import { RedisThrottlerStorage } from './common/redis-throttler-storage';
@@ -68,6 +69,7 @@ import { TrackingModule } from './tracking/tracking.module';
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
+    { provide: APP_PIPE, useClass: StorableTextPipe },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],
 })

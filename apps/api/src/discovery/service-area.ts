@@ -15,6 +15,16 @@ export interface ServingRow extends Service, Rating {
   isPureVeg: boolean;
 }
 
+export interface ServingScope {
+  /** Only these restaurants. */
+  ids?: string[];
+  /** Only what is delivered to the location. Without a location this leaves nothing out. */
+  delivered?: boolean;
+  at?: Date;
+}
+
+const hasPosition = ({ latitude }: LocationQuery) => latitude !== undefined;
+
 function distanceTo({ latitude, longitude }: LocationQuery): Prisma.Sql {
   if (latitude === undefined || longitude === undefined) return Prisma.sql`NULL::float8`;
   return Prisma.sql`${EARTH_DIAMETER_METERS}::float8 * asin(sqrt(least(1,
@@ -29,8 +39,13 @@ function distanceTo({ latitude, longitude }: LocationQuery): Prisma.Sql {
  *
  * Whether a branch is open repeats `isOpenAt` from `@tastora/schemas`, because lists are filtered
  * and paged here. A test holds the two together.
+ *
+ * The scope is applied first, so that opening hours, ratings and prices are worked out for few.
  */
-export const servingRestaurants = (location: LocationQuery, at = new Date()) => Prisma.sql`
+export const servingRestaurants = (
+  location: LocationQuery,
+  { ids, delivered = false, at = new Date() }: ServingScope = {},
+) => Prisma.sql`
   WITH clock AS (
     SELECT t::date AS today,
            extract(dow FROM t)::int AS day,
@@ -39,7 +54,7 @@ export const servingRestaurants = (location: LocationQuery, at = new Date()) => 
   ),
   branch AS (
     SELECT b.id, b.restaurant_id, b.delivery_radius_meters,
-      ${distanceTo(location)} AS distance,
+      away.distance,
       b.is_accepting_orders AND EXISTS (
         SELECT 1 FROM operating_hours h, clock c
         WHERE h.branch_id = b.id AND (
@@ -54,7 +69,10 @@ export const servingRestaurants = (location: LocationQuery, at = new Date()) => 
       ) AS is_open
     FROM restaurant_branches b
     JOIN restaurants r ON r.id = b.restaurant_id
+    CROSS JOIN LATERAL (SELECT ${distanceTo(location)} AS distance) AS away
     WHERE r.status = 'approved' AND b.deleted_at IS NULL
+      AND ${ids ? Prisma.sql`r.id = ANY(${ids}::uuid[])` : Prisma.sql`TRUE`}
+      AND ${delivered && hasPosition(location) ? Prisma.sql`away.distance <= b.delivery_radius_meters` : Prisma.sql`TRUE`}
   ),
   best AS (
     SELECT DISTINCT ON (restaurant_id)
@@ -80,9 +98,20 @@ export const servingRestaurants = (location: LocationQuery, at = new Date()) => 
     ) AS menu
   )`;
 
-/** With a location, only what is delivered there. */
-export const deliveredTo = ({ latitude }: LocationQuery): Prisma.Sql =>
-  latitude === undefined ? Prisma.sql`TRUE` : Prisma.sql`serving.delivers`;
+/**
+ * The total comes with each row, so that restaurants are not gone through a second time to count
+ * them. A page past the end has no row to carry it, and is the only one that counts separately.
+ */
+export const WITH_TOTAL = Prisma.sql`count(*) OVER ()::int AS total`;
+
+export async function totalOf(
+  rows: { total: number }[],
+  page: number,
+  count: () => Promise<{ total: number }[]>,
+): Promise<number> {
+  if (rows[0] || page === 1) return rows[0]?.total ?? 0;
+  return (await count())[0]?.total ?? 0;
+}
 
 /** `lenient` also accepts typing mistakes. Use it only when nothing contains the text. */
 export function textMatches(column: Prisma.Sql, text: string, lenient: boolean): Prisma.Sql {

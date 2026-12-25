@@ -4,6 +4,7 @@ import {
   addRestaurant,
   CUSTOMER,
   PARTNER,
+  readCode,
   register,
   sql,
   uniqueEmail,
@@ -92,3 +93,13 @@ export async function openKitchen(browser: Browser, restaurant: string): Promise
 
 export const payInCash = (page: Page) =>
   page.getByRole('button', { name: 'Pay in cash on delivery' }).click();
+
+export async function verifyPhone(page: Page) {
+  const phone = uniquePhone();
+  await page.getByLabel('Mobile number').fill(phone);
+  await page.getByRole('button', { name: 'Text me a code' }).click();
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await page.getByLabel('6-digit code').fill(await readCode(phone));
+  await page.getByRole('button', { name: 'Save number' }).click();
+  await expect(page.getByLabel('6-digit code')).toBeHidden();
+}

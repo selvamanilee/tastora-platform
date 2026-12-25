@@ -67,7 +67,7 @@ export class SettlementsService {
     const { search, from, to, page, pageSize } = query;
     const where: Prisma.CommissionWhereInput = {
       completedAt: inDays({ from, to }),
-      ...(search && { order: ordersMatching(search) }),
+      ...(search && { order: await ordersMatching(this.prisma, search) }),
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.commission.findMany({

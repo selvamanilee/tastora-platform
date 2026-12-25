@@ -2,7 +2,7 @@
 
 import { useAdminDeliveryPartners } from '@tastora/api-client/react';
 import { RESTAURANT_STATUSES, type RestaurantStatus, type Vehicle } from '@tastora/types';
-import { ButtonLink, Pager, QueryView, SelectField, TextField } from '@tastora/ui';
+import { ButtonLink, Pager, QueryView, ScrollTable, SelectField, TextField } from '@tastora/ui';
 import { useState } from 'react';
 import { formatDate } from './format';
 import { RestaurantStatusTag, STATUS_LABEL } from './restaurant-status';
@@ -68,7 +68,7 @@ export function DeliveryPartnerTable() {
               </p>
             ) : (
               <>
-                <div className="relative overflow-x-auto" aria-busy={query.isFetching}>
+                <ScrollTable label="Delivery partners" aria-busy={query.isFetching}>
                   <table className="w-full min-w-[44rem] border-collapse text-left">
                     <thead>
                       <tr className="border-b-2 border-foreground">
@@ -103,7 +103,7 @@ export function DeliveryPartnerTable() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </ScrollTable>
                 <Pager
                   total={data.total}
                   page={page}

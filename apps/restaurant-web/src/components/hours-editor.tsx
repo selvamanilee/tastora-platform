@@ -121,7 +121,7 @@ export function HoursEditor({ branch }: { branch: Branch }) {
                   {today.length === 0 && <span className="text-muted-foreground">Closed</span>}
                   <Button
                     variant="link"
-                    aria-label={`Add hours on ${name}`}
+                    aria-label={`${today.length ? 'Add another period' : 'Add hours'} on ${name}`}
                     onClick={() =>
                       change([
                         ...rows,

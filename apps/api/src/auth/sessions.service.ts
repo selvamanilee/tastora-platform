@@ -135,12 +135,14 @@ export class SessionsService {
    * signing out, suspension and role changes take effect at once.
    */
   async authenticate(accessToken: string): Promise<Principal | null> {
-    let claims: AccessClaims;
+    let claims: Partial<AccessClaims>;
     try {
-      claims = await this.jwt.verifyAsync<AccessClaims>(accessToken);
+      claims = await this.jwt.verifyAsync<Partial<AccessClaims>>(accessToken);
     } catch {
       return null;
     }
+    // Prisma leaves out a condition that is undefined, which would match any session.
+    if (!claims.sid || !claims.sub) return null;
     const session = await this.prisma.session.findFirst({
       where: {
         id: claims.sid,
